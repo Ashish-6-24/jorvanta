@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" data-theme="dark">
+<head th:replace="~{fragments/layout :: head('Transactions - JORVANTA')}"></head>
+<body>
+<div class="app-shell">
+    <nav th:replace="~{fragments/layout :: navbar-auth}"></nav>
+    <main class="main-area">
+        <header class="topbar">
+            <div class="topbar-title">
+                <h1>Transactions</h1>
+                <p>Review money movement across your account.</p>
+            </div>
+            <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
+                <i id="themeIcon" class="bi bi-sun-fill"></i>
+            </button>
+        </header>
+
+        <section class="card section-card" style="padding:0;overflow:hidden;">
+            <div th:if="${transactions != null and !transactions.isEmpty()}">
+                <div style="overflow-x:auto;">
+                    <table class="transactions-table">
+                        <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Activity</th>
+                            <th>Amount</th>
+                            <th>Date</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="transaction : ${transactions}">
+                            <td th:text="${transaction.id}">1</td>
+                            <td><span class="tx-badge" th:text="${transaction.type}">Deposit</span></td>
+                            <td th:class="${transaction.type == 'Deposit' or transaction.type == 'Transfer In'} ? 'amount-in' : 'amount-out'"
+                                th:text="${((transaction.type == 'Deposit' or transaction.type == 'Transfer In') ? '+' : '-') + '$' + #numbers.formatDecimal(transaction.amount, 1, 2)}">$0.00</td>
+                            <td th:text="${#temporals.format(transaction.timestamp, 'MMM dd, yyyy HH:mm')}">Today</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div th:if="${transactions == null or transactions.isEmpty()}" class="empty-state">
+                <i class="bi bi-inbox"></i>
+                <h2>No transactions yet</h2>
+                <p>Your activity will appear here after your first deposit.</p>
+                <a th:href="@{/dashboard}" class="btn btn-primary" style="margin-top:12px;">Add funds</a>
+            </div>
+        </section>
+    </main>
+
+    <nav class="mobile-nav">
+        <a th:href="@{/dashboard}" aria-label="Overview"><i class="bi bi-grid-1x2-fill"></i></a>
+        <a th:href="@{/transactions}" aria-label="Transactions"><i class="bi bi-arrow-left-right"></i></a>
+    </nav>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
