@@ -19,7 +19,7 @@ public class Transaction {
     @Column(nullable = false)
     private String type;
 
-    @Column(nullable = false)
+    @Column(name = "created_at", nullable = false)
     private LocalDateTime timestamp;
 
     @ManyToOne(fetch = FetchType.LAZY)

@@ -36,6 +36,40 @@ class BankappApplicationTests {
 	}
 
 	@Test
+	void authenticatedRootRedirectsToDashboard() throws Exception {
+		String username = "root_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+		accountService.registerAccount(username, "Smoke-Password-987");
+		MockHttpSession session = login(username);
+
+		mockMvc.perform(get("/").session(session))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/dashboard"));
+	}
+
+	@Test
+	void dashboardDisplaysAllAdditionalSectionsAsPreviews() throws Exception {
+		String username = "preview_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+		accountService.registerAccount(username, "Smoke-Password-987");
+		MockHttpSession session = login(username);
+
+		mockMvc.perform(get("/dashboard").session(session))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("UI preview")))
+				.andExpect(content().string(containsString("Cards")))
+				.andExpect(content().string(containsString("Payments / bills")))
+				.andExpect(content().string(containsString("Savings goals")))
+				.andExpect(content().string(containsString("Spending analytics")))
+				.andExpect(content().string(containsString("Profile / settings")))
+				.andExpect(content().string(containsString("Loans")))
+				.andExpect(content().string(containsString("href=\"/dashboard#cards\"")))
+				.andExpect(content().string(containsString("href=\"/dashboard#bill-payments\"")))
+				.andExpect(content().string(containsString("href=\"/dashboard#savings-goals\"")))
+				.andExpect(content().string(containsString("href=\"/dashboard#spending-analytics\"")))
+				.andExpect(content().string(containsString("href=\"/dashboard#profile-settings\"")))
+				.andExpect(content().string(containsString("href=\"/dashboard#loans\"")));
+	}
+
+	@Test
 	void dashboardShowsFreshBalanceAfterAnotherAccountTransfersFunds() throws Exception {
 		String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
 		String senderUsername = "sender_" + suffix;

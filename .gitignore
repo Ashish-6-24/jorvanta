@@ -1,10 +1,53 @@
-target/
+# Environment & Secrets
 .env
 .env.*
 !.env.example
-.mvn/wrapper/maven-wrapper.jar
+*.pem
+*.key
+*.crt
+kubeconfig*
 
+# OS & Editors
+.DS_Store
+Thumbs.db
 .idea/
-*.iml
 .vscode/
+*.iml
+*.swp
+
+# Local AI / Virtualenv / Tooling
+.venv/
+.serena/
+skills-lock.json
+
+# Java / Maven
+target/
+backend/target/
+backend/.mvn/wrapper/maven-wrapper.jar
 *.log
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+coverage/
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.secret.tfvars
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+tfplan*
+backend.hcl
+
+# Local backups / temp
+tmp/
+*.tar.gz
