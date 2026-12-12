@@ -1,0 +1,1 @@
+ALTER TABLE accounts MODIFY COLUMN password VARCHAR(255) NULL;

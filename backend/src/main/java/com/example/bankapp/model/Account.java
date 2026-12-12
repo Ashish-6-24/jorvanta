@@ -6,6 +6,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -21,11 +22,20 @@ public class Account implements UserDetails {
     @Column(unique = true, nullable = false)
     private String username;
 
-    @Column(nullable = false)
+    @Column(name = "password_hash", nullable = false)
     private String password;
+
+    @Column(name = "full_name", nullable = false, length = 120)
+    private String fullName;
+
+    @Column(name = "account_tier", nullable = false, length = 32)
+    private String accountTier = "Checking";
 
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal balance = BigDecimal.ZERO;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
 
     @OneToMany(mappedBy = "account", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<Transaction> transactions = new ArrayList<>();
@@ -36,6 +46,8 @@ public class Account implements UserDetails {
     public Account(String username, String password) {
         this.username = username;
         this.password = password;
+        this.fullName = username;
+        this.createdAt = LocalDateTime.now();
         this.balance = BigDecimal.ZERO;
     }
 
@@ -58,6 +70,22 @@ public class Account implements UserDetails {
         this.username = username;
     }
 
+    public String getFullName() {
+        return fullName;
+    }
+
+    public void setFullName(String fullName) {
+        this.fullName = fullName;
+    }
+
+    public String getAccountTier() {
+        return accountTier;
+    }
+
+    public void setAccountTier(String accountTier) {
+        this.accountTier = accountTier;
+    }
+
     @Override
     public String getPassword() {
         return password;
@@ -73,6 +101,14 @@ public class Account implements UserDetails {
 
     public void setBalance(BigDecimal balance) {
         this.balance = balance;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
     }
 
     public List<Transaction> getTransactions() {

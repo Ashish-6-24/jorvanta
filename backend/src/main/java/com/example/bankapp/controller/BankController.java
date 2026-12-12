@@ -21,6 +21,11 @@ public class BankController {
         this.accountService = accountService;
     }
 
+    @GetMapping("/")
+    public String home() {
+        return "redirect:/dashboard";
+    }
+
     @GetMapping("/login")
     public String loginPage() {
         return "login";
