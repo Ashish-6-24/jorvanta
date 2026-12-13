@@ -1,0 +1,10 @@
+# Generate it instead of typing it:
+#   terraform -chdir=terraform/bootstrap output -raw backend_hcl > terraform/backend.hcl
+bucket = "jorvanta-tfstate-<your-account-id>-us-east-1"
+key    = "jorvanta/terraform.tfstate"
+region = "us-east-1"
+
+encrypt = true
+
+# S3-native state locking (Terraform >= 1.11). No DynamoDB table needed.
+use_lockfile = true
