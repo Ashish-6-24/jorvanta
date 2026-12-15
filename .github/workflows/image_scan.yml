@@ -1,160 +1,49 @@
-name: Container Image Scan
+name: Image Scan
 
 on:
   workflow_call:
-    inputs:
-      scan_backend:
-        type: boolean
-        default: true
-      upload_tarball:
-        type: boolean
-        default: false
-  workflow_dispatch:
-    inputs:
-      component:
-        description: "Backend image to build and scan"
-        type: choice
-        default: backend
-        options:
-          - backend
-      upload_tarball:
-        description: "Upload scanned image tarball artifact"
-        type: boolean
-        default: false
 
 permissions: {}
 
 jobs:
-  prepare:
-    name: Select Image Targets
+  image-scan:
+    name: Hadolint + Trivy
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       contents: read
-    outputs:
-      matrix: ${{ steps.calc.outputs.matrix }}
-      has_components: ${{ steps.calc.outputs.has_components }}
     steps:
-      - name: Build component matrix
-        id: calc
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          DISPATCH_COMP: ${{ inputs.component }}
-          SCAN_BACKEND: ${{ inputs.scan_backend }}
-        run: |
-          COMPS=()
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            if [ "$DISPATCH_COMP" = "backend" ]; then
-              COMPS+=("\"backend\"")
-            fi
-          else
-            if [ "$SCAN_BACKEND" = "true" ]; then
-              COMPS+=("\"backend\"")
-            fi
-          fi
-          if [ "${#COMPS[@]}" -eq 0 ]; then
-            echo "matrix=[]" >> "$GITHUB_OUTPUT"
-            echo "has_components=false" >> "$GITHUB_OUTPUT"
-          else
-            JOINED=$(IFS=,; echo "${COMPS[*]}")
-            echo "matrix=[${JOINED}]" >> "$GITHUB_OUTPUT"
-            echo "has_components=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  build-and-scan:
-    name: Build & Scan (${{ matrix.component }})
-    needs: [prepare]
-    if: needs.prepare.outputs.has_components == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      security-events: write
-    strategy:
-      fail-fast: false
-      matrix:
-        component: ${{ fromJSON(needs.prepare.outputs.matrix) }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set image metadata
-        id: meta
-        env:
-          OWNER: ${{ github.repository_owner }}
-          SHA: ${{ github.sha }}
-          COMPONENT: ${{ matrix.component }}
-        run: |
-          OWNER_LOWER=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
-          SHORT_SHA=$(echo "$SHA" | cut -c1-7)
-          echo "image=ghcr.io/${OWNER_LOWER}/jorvanta-${COMPONENT}" >> "$GITHUB_OUTPUT"
-          echo "tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+      - name: Lint Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: backend/Dockerfile
+          failure-threshold: warning
 
       - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: Build local OCI image for scanning
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - name: Build image (local, not pushed)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: ${{ matrix.component }}
+          context: backend
+          platforms: linux/amd64
           load: true
-          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
-          cache-from: type=gha,scope=image-${{ matrix.component }}
-          cache-to: type=gha,mode=max,scope=image-${{ matrix.component }}
+          push: false
+          tags: jorvanta-backend:scan
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
 
-      - name: Run Trivy image scan (SARIF)
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+      - name: Trivy image vulnerability scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
-          trivyignores: .trivyignore
-          format: sarif
-          output: trivy-image-${{ matrix.component }}.sarif
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: "0"
-
-      - name: Upload Trivy image SARIF (same-repo PR / push / schedule)
-        if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles(format('trivy-image-{0}.sarif', matrix.component)) != ''
-        uses: github/codeql-action/upload-sarif@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3.39.6
-        with:
-          sarif_file: trivy-image-${{ matrix.component }}.sarif
-          category: trivy-image-${{ matrix.component }}
-
-      - name: Enforce Trivy CRITICAL/HIGH gate
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
-        with:
-          image-ref: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+          image-ref: jorvanta-backend:scan
           trivyignores: .trivyignore
           format: table
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
-
-      - name: Generate CycloneDX SBOM
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          image: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
-          format: cyclonedx-json
-          output-file: sbom-${{ matrix.component }}.cdx.json
-          artifact-name: sbom-${{ matrix.component }}
-          upload-artifact: "true"
-          upload-artifact-retention: 14
-
-      - name: Export scanned image tarball for push job
-        if: ${{ inputs.upload_tarball }}
-        env:
-          IMAGE_REF: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
-          COMPONENT: ${{ matrix.component }}
-        run: |
-          mkdir -p /tmp/image-tar
-          docker save "$IMAGE_REF" | gzip > "/tmp/image-tar/image-${COMPONENT}.tar.gz"
-
-      - name: Upload scanned image tarball
-        if: ${{ inputs.upload_tarball }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: image-${{ matrix.component }}-tar
-          path: /tmp/image-tar/image-${{ matrix.component }}.tar.gz
-          retention-days: 1

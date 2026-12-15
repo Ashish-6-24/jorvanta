@@ -1,315 +1,101 @@
-name: Docker & Helm OCI Push
+name: Docker Push
 
 on:
   workflow_call:
     inputs:
-      push_backend:
-        type: boolean
-        default: true
-      push_helm:
-        type: boolean
-        default: true
-      extra_tag:
+      platforms:
         type: string
-        default: ""
+        default: linux/amd64
+      image_name:
+        type: string
+        default: jorvanta-backend
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: true
+      DOCKERHUB_USERNAME:
+        required: false
     outputs:
-      backend_tag:
-        description: "Pushed backend image tag"
-        value: ${{ jobs.outputs.outputs.backend_tag }}
-      backend_digest:
-        description: "Pushed backend image SHA-256 digest"
-        value: ${{ jobs.outputs.outputs.backend_digest }}
-      helm_chart_version:
-        description: "Pushed Helm OCI chart version"
-        value: ${{ jobs.outputs.outputs.helm_chart_version }}
-  workflow_dispatch:
-    inputs:
-      component:
-        description: "Backend image to push and sign"
-        type: choice
-        default: backend
-        options:
-          - backend
-      extra_tag:
-        description: "Optional extra tag (never :latest)"
-        type: string
-        default: ""
+      repository:
+        description: Pushed Docker Hub repository
+        value: ${{ jobs.docker-push.outputs.repository }}
+      tag:
+        description: Pushed image tag
+        value: ${{ jobs.docker-push.outputs.tag }}
+      digest:
+        description: Pushed image SHA-256 digest
+        value: ${{ jobs.docker-push.outputs.digest }}
+      image:
+        description: Full immutable image reference (repo:tag@digest)
+        value: ${{ jobs.docker-push.outputs.image }}
 
 permissions: {}
 
-concurrency:
-  group: docker-push-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  prepare:
-    name: Select Push Targets
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      matrix: ${{ steps.calc.outputs.matrix }}
-      has_components: ${{ steps.calc.outputs.has_components }}
-      push_backend: ${{ steps.calc.outputs.push_backend }}
-    steps:
-      - name: Build component matrix
-        id: calc
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          DISPATCH_COMP: ${{ inputs.component }}
-          PUSH_BACKEND: ${{ inputs.push_backend }}
-        run: |
-          set -euo pipefail
-          COMPS=()
-          DO_BACK=false
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            if [ "$DISPATCH_COMP" = "backend" ]; then
-              COMPS+=("\"backend\"")
-              DO_BACK=true
-            fi
-          else
-            if [ "$PUSH_BACKEND" = "true" ]; then
-              COMPS+=("\"backend\"")
-              DO_BACK=true
-            fi
-          fi
-          echo "push_backend=${DO_BACK}" >> "$GITHUB_OUTPUT"
-          if [ "${#COMPS[@]}" -eq 0 ]; then
-            echo "matrix=[]" >> "$GITHUB_OUTPUT"
-            echo "has_components=false" >> "$GITHUB_OUTPUT"
-          else
-            JOINED=$(IFS=,; echo "${COMPS[*]}")
-            echo "matrix=[${JOINED}]" >> "$GITHUB_OUTPUT"
-            echo "has_components=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  push-and-sign:
-    name: Push & Sign (${{ matrix.component }})
-    needs: [prepare]
-    if: needs.prepare.outputs.has_components == 'true'
+  docker-push:
+    name: Build & Push to Docker Hub
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: read
-      packages: write
-      id-token: write
-    strategy:
-      fail-fast: false
-      matrix:
-        component: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    outputs:
+      repository: ${{ steps.meta.outputs.repo }}
+      tag: ${{ steps.meta.outputs.tag }}
+      digest: ${{ steps.build.outputs.digest }}
+      image: ${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.tag }}@${{ steps.build.outputs.digest }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set image metadata
+      - name: Compute image metadata
         id: meta
         env:
-          OWNER: ${{ github.repository_owner }}
-          SHA: ${{ github.sha }}
-          COMPONENT: ${{ matrix.component }}
+          DH_USER: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+          IMAGE_NAME: ${{ inputs.image_name }}
         run: |
           set -euo pipefail
-          OWNER_LOWER=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
-          SHORT_SHA=$(echo "$SHA" | cut -c1-7)
-          echo "image=ghcr.io/${OWNER_LOWER}/jorvanta-${COMPONENT}" >> "$GITHUB_OUTPUT"
-          echo "tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
-
-      - name: Download scanned image tarball
-        continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: image-${{ matrix.component }}-tar
-          path: /tmp/image-tar
-
-      - name: Download CycloneDX SBOM
-        continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: sbom-${{ matrix.component }}
-          path: /tmp/sbom
-
-      - name: Load scanned image tarball
-        id: load_tar
-        env:
-          COMPONENT: ${{ matrix.component }}
-        run: |
-          set -euo pipefail
-          TAR_PATH="/tmp/image-tar/image-${COMPONENT}.tar.gz"
-          if [ -f "$TAR_PATH" ]; then
-            gunzip -c "$TAR_PATH" | docker load
-            echo "loaded=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "loaded=false" >> "$GITHUB_OUTPUT"
+          if [ -z "$DH_USER" ]; then
+            echo "::error::Set DOCKERHUB_USERNAME in repository Variables (recommended) or Secrets"
+            exit 1
           fi
+          DH_USER_LOWER=$(echo "$DH_USER" | tr "[:upper:]" "[:lower:]")
+          TAG="sha-${GITHUB_SHA::7}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "repo=${DH_USER_LOWER}/${IMAGE_NAME}" >> "$GITHUB_OUTPUT"
 
-      - name: Setup Docker Buildx (fallback build if no artifact)
-        if: steps.load_tar.outputs.loaded != 'true'
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Setup QEMU
+        if: contains(inputs.platforms, 'arm64')
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
-      - name: Build image (standalone dispatch fallback)
-        if: steps.load_tar.outputs.loaded != 'true'
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          context: ${{ matrix.component }}
-          load: true
-          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
-          cache-from: type=gha,scope=image-${{ matrix.component }}
-          cache-to: type=gha,mode=max,scope=image-${{ matrix.component }}
+          username: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Generate SBOM (standalone dispatch fallback)
-        if: steps.load_tar.outputs.loaded != 'true'
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      - name: Build and push image
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          image: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
-          format: cyclonedx-json
-          output-file: /tmp/sbom/sbom-${{ matrix.component }}.cdx.json
-          upload-artifact: "false"
+          context: backend
+          platforms: ${{ inputs.platforms }}
+          push: true
+          tags: ${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+          provenance: true
+          sbom: true
 
-      - name: Log in to GHCR
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Push immutable sha tag to GHCR
+      - name: Summary
         env:
-          IMAGE: ${{ steps.meta.outputs.image }}
+          REPO: ${{ steps.meta.outputs.repo }}
           TAG: ${{ steps.meta.outputs.tag }}
-          EXTRA_TAG: ${{ inputs.extra_tag }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          PLATFORMS: ${{ inputs.platforms }}
         run: |
           set -euo pipefail
-          if [ "$EXTRA_TAG" = "latest" ]; then
-            echo "::error::Pushing :latest is forbidden by Kyverno disallow-latest-tag policy."
-            exit 1
-          fi
-          docker push "${IMAGE}:${TAG}"
-          if [ -n "$EXTRA_TAG" ]; then
-            docker tag "${IMAGE}:${TAG}" "${IMAGE}:${EXTRA_TAG}"
-            docker push "${IMAGE}:${EXTRA_TAG}"
-          fi
-
-      - name: Install Cosign
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
-
-      - name: Keyless sign image and attest SBOM (OIDC)
-        env:
-          IMAGE: ${{ steps.meta.outputs.image }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          COMPONENT: ${{ matrix.component }}
-        run: |
-          set -euo pipefail
-          DIGEST_REF=$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE}:${TAG}")
-          if [ -z "$DIGEST_REF" ]; then
-            echo "::error::Failed to resolve pushed OCI image digest for ${IMAGE}:${TAG}"
-            exit 1
-          fi
-          SHA256_DIGEST="${DIGEST_REF##*@}"
-          if ! printf '%s' "$SHA256_DIGEST" | grep -Eq '^sha256:[a-f0-9]{64}$'; then
-            echo "::error::Unexpected digest format: ${DIGEST_REF}"
-            exit 1
-          fi
-          cosign sign --yes "$DIGEST_REF"
-          SBOM_FILE="/tmp/sbom/sbom-${COMPONENT}.cdx.json"
-          if [ -f "$SBOM_FILE" ]; then
-            cosign attest --yes --predicate "$SBOM_FILE" --type cyclonedx "$DIGEST_REF"
-          fi
-          mkdir -p /tmp/digests
-          printf '%s' "$SHA256_DIGEST" > "/tmp/digests/digest-${COMPONENT}.txt"
-
-      - name: Upload pushed image digest
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: digest-${{ matrix.component }}
-          path: /tmp/digests/digest-${{ matrix.component }}.txt
-          retention-days: 1
-
-  push-helm-oci:
-    name: Package & Push Helm Chart (OCI)
-    needs: [prepare]
-    if: inputs.push_helm == true
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-    outputs:
-      helm_chart_version: ${{ steps.chart.outputs.version }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: Setup Helm
-        uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
-
-      - name: Install Cosign
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
-
-      - name: Package, push to GHCR OCI & Cosign sign Helm chart
-        id: chart
-        env:
-          OWNER: ${{ github.repository_owner }}
-          SHA: ${{ github.sha }}
-          RUN_NUMBER: ${{ github.run_number }}
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          OWNER_LOWER=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
-          SHORT_SHA=$(echo "$SHA" | cut -c1-7)
-          CHART_VERSION="0.1.${RUN_NUMBER}"
-          APP_VERSION="sha-${SHORT_SHA}"
-          printf '%s' "$GITHUB_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          mkdir -p /tmp/charts
-          helm package ./helm/jorvanta --version "$CHART_VERSION" --app-version "$APP_VERSION" -d /tmp/charts
-          PUSH_OUT=$(helm push "/tmp/charts/jorvanta-${CHART_VERSION}.tgz" "oci://ghcr.io/${OWNER_LOWER}/charts" 2>&1)
-          printf '%s\n' "$PUSH_OUT"
-          CHART_DIGEST=$(printf '%s\n' "$PUSH_OUT" | sed -n 's/^Digest: //p' | tail -n1 | tr -d '[:space:]')
-          if ! printf '%s' "$CHART_DIGEST" | grep -Eq '^sha256:[a-f0-9]{64}$'; then
-            echo "::error::Failed to parse Helm OCI chart digest"
-            exit 1
-          fi
-          cosign sign --yes "ghcr.io/${OWNER_LOWER}/charts/jorvanta@${CHART_DIGEST}"
-          echo "version=${CHART_VERSION}" >> "$GITHUB_OUTPUT"
-
-  outputs:
-    name: Emit Pushed Tag & Digest Outputs
-    needs: [prepare, push-and-sign, push-helm-oci]
-    if: always() && !cancelled() && (needs.push-and-sign.result == 'success' || needs.push-and-sign.result == 'skipped') && (needs.push-helm-oci.result == 'success' || needs.push-helm-oci.result == 'skipped')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    outputs:
-      backend_tag: ${{ steps.tags.outputs.backend_tag }}
-      backend_digest: ${{ steps.tags.outputs.backend_digest }}
-      helm_chart_version: ${{ needs.push-helm-oci.outputs.helm_chart_version }}
-    steps:
-      - name: Download backend digest artifact
-        if: needs.prepare.outputs.push_backend == 'true'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: digest-backend
-          path: /tmp/digests
-
-      - name: Compute pushed tags and digests
-        id: tags
-        env:
-          SHA: ${{ github.sha }}
-          PUSH_BACKEND: ${{ needs.prepare.outputs.push_backend }}
-        run: |
-          set -euo pipefail
-          SHORT_SHA=$(echo "$SHA" | cut -c1-7)
-          TAG="sha-${SHORT_SHA}"
-          if [ "$PUSH_BACKEND" = "true" ] && [ -f /tmp/digests/digest-backend.txt ]; then
-            echo "backend_tag=${TAG}" >> "$GITHUB_OUTPUT"
-            echo "backend_digest=$(cat /tmp/digests/digest-backend.txt)" >> "$GITHUB_OUTPUT"
-          else
-            echo "backend_tag=" >> "$GITHUB_OUTPUT"
-            echo "backend_digest=" >> "$GITHUB_OUTPUT"
-          fi
+          echo "Pushed ${REPO}:${TAG}@${DIGEST} (${PLATFORMS})" >> "$GITHUB_STEP_SUMMARY"

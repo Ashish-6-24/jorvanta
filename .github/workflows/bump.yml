@@ -1,115 +1,128 @@
-name: GitOps Release
+name: Bump Deploy Image
 
 on:
   workflow_call:
+    inputs:
+      repository:
+        type: string
+        default: ""
+      image_name:
+        type: string
+        default: jorvanta-backend
+      tag:
+        required: true
+        type: string
+      digest:
+        required: true
+        type: string
+      values_file:
+        type: string
+        default: helm/jorvanta/values-eks.yaml
+      raw_file:
+        type: string
+        default: k8s/app/backend_rollout.yml
     secrets:
       GITOPS_PAT:
         required: false
-  push:
-    tags:
-      - "v*.*.*"
-  workflow_dispatch:
-    inputs:
-      release_bump:
-        description: "Optional SemVer tag release bump (none, patch, minor, major)"
-        type: choice
-        default: none
-        options:
-          - none
-          - patch
-          - minor
-          - major
+      DOCKERHUB_USERNAME:
+        required: false
 
 permissions: {}
 
-concurrency:
-  group: gitops-release-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  create-semver-tag:
-    name: Create Next SemVer Tag
-    if: github.event_name == 'workflow_dispatch' && inputs.release_bump != 'none'
+  bump:
+    name: Update EKS values & Rollout
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: bump-manifest
+      cancel-in-progress: false
     permissions:
-      contents: write
-    outputs:
-      version_tag: ${{ steps.tag.outputs.version_tag }}
+      contents: write # Commits and pushes bumped Docker Hub tag and digest to main.
     steps:
-      - name: Checkout repository with tags
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
-          token: ${{ secrets.GITOPS_PAT || secrets.GITHUB_TOKEN }}
-          persist-credentials: true
+          persist-credentials: false
 
-      - name: Compute and push SemVer tag
-        id: tag
+      - name: Update Helm EKS values and raw Rollout
         env:
-          BUMP_TYPE: ${{ inputs.release_bump }}
+          REPO_INPUT: ${{ inputs.repository }}
+          DH_USER: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+          IMAGE_NAME: ${{ inputs.image_name }}
+          TAG: ${{ inputs.tag }}
+          DIGEST: ${{ inputs.digest }}
+          VALUES_FILE: ${{ inputs.values_file }}
+          RAW_FILE: ${{ inputs.raw_file }}
         run: |
           set -euo pipefail
-          LATEST=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
-          LATEST="${LATEST:-v0.0.0}"
-          IFS='.' read -r MAJ MIN PAT <<< "${LATEST#v}"
-          case "$BUMP_TYPE" in
-            major) MAJ=$((MAJ + 1)); MIN=0; PAT=0 ;;
-            minor) MIN=$((MIN + 1)); PAT=0 ;;
-            patch) PAT=$((PAT + 1)) ;;
-            *) echo "::error::Invalid bump type: $BUMP_TYPE"; exit 1 ;;
+          REPO="$REPO_INPUT"
+          if [ -z "$REPO" ]; then
+            if [ -z "$DH_USER" ]; then
+              echo "::error::Missing repository input and DOCKERHUB_USERNAME"
+              exit 1
+            fi
+            REPO="$(echo "$DH_USER" | tr "[:upper:]" "[:lower:]")/${IMAGE_NAME}"
+          fi
+          [[ "$REPO" =~ ^[a-z0-9._-]+/[a-z0-9._-]+$ ]] || { echo "::error::Invalid repository format: $REPO"; exit 1; }
+          [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Invalid tag format: $TAG"; exit 1; }
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Invalid digest format: $DIGEST"; exit 1; }
+          [ -f "$VALUES_FILE" ] || { echo "::error::$VALUES_FILE not found"; exit 1; }
+          [ -f "$RAW_FILE" ] || { echo "::error::$RAW_FILE not found"; exit 1; }
+
+          sed -i -E \
+            -e "s|^([[:space:]]+repository:[[:space:]]*).*(# managed by bump\.yml \(repository\))\$|\1${REPO} \2|" \
+            -e "s|^([[:space:]]+tag:[[:space:]]*).*(# managed by bump\.yml \(tag\))\$|\1\"${TAG}\" \2|" \
+            -e "s|^([[:space:]]+digest:[[:space:]]*).*(# managed by bump\.yml \(digest\))\$|\1\"${DIGEST}\" \2|" \
+            "$VALUES_FILE"
+          grep -q "repository: ${REPO} # managed by bump.yml" "$VALUES_FILE" || { echo "::error::repository line not updated"; exit 1; }
+          grep -q "tag: \"${TAG}\" # managed by bump.yml" "$VALUES_FILE" || { echo "::error::tag line not updated"; exit 1; }
+          grep -q "digest: \"${DIGEST}\" # managed by bump.yml" "$VALUES_FILE" || { echo "::error::digest line not updated"; exit 1; }
+
+          sed -i -E "s|^([[:space:]]+image:[[:space:]]*).*(# managed by bump\.yml \(image\))\$|\1${REPO}:${TAG}@${DIGEST} \2|" "$RAW_FILE"
+          grep -q "image: ${REPO}:${TAG}@${DIGEST} # managed by bump.yml" "$RAW_FILE" || { echo "::error::raw image line not updated"; exit 1; }
+
+          git --no-pager diff -- "$VALUES_FILE" "$RAW_FILE"
+
+      - name: Commit and push [skip ci]
+        env:
+          TAG: ${{ inputs.tag }}
+          VALUES_FILE: ${{ inputs.values_file }}
+          RAW_FILE: ${{ inputs.raw_file }}
+          BRANCH: ${{ github.ref_name }}
+          PUSH_TOKEN: ${{ secrets.GITOPS_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- "$VALUES_FILE" "$RAW_FILE"; then
+            echo "Deploy files already up to date."
+            exit 0
+          fi
+
+          # Ephemeral GIT_ASKPASS avoids storing tokens in .git/config (artipacked).
+          ASKPASS_SCRIPT="$(mktemp)"
+          trap 'rm -f "$ASKPASS_SCRIPT"' EXIT
+          cat > "$ASKPASS_SCRIPT" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            Username*) printf '%s\n' "x-access-token" ;;
+            Password*) printf '%s\n' "$PUSH_TOKEN" ;;
           esac
-          NEXT="v${MAJ}.${MIN}.${PAT}"
+          ASKPASS
+          chmod 700 "$ASKPASS_SCRIPT"
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_ASKPASS="$ASKPASS_SCRIPT"
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$NEXT" -m "Release ${NEXT}"
-          git push origin "$NEXT"
-          echo "version_tag=${NEXT}" >> "$GITHUB_OUTPUT"
-
-  semver-release:
-    name: Promote Images & Create GitHub Release
-    needs: [create-semver-tag]
-    if: always() && !cancelled() && ((github.event_name == 'push' && github.ref_type == 'tag') || needs.create-semver-tag.result == 'success')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-      packages: write
-      id-token: write
-    steps:
-      - name: Log in to GHCR
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Install Cosign
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
-
-      - name: Promote & sign release container images (if published for commit)
-        env:
-          OWNER: ${{ github.repository_owner }}
-          SHA: ${{ github.sha }}
-          REL_TAG: ${{ needs.create-semver-tag.outputs.version_tag || github.ref_name }}
-        run: |
-          set -euo pipefail
-          OWNER_LOWER=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
-          SHORT_SHA=$(echo "$SHA" | cut -c1-7)
-          SRC_TAG="sha-${SHORT_SHA}"
-          for comp in backend; do
-            IMG="ghcr.io/${OWNER_LOWER}/jorvanta-${comp}"
-            if docker buildx imagetools inspect "${IMG}:${SRC_TAG}" >/dev/null 2>&1; then
-              docker buildx imagetools create -t "${IMG}:${REL_TAG}" "${IMG}:${SRC_TAG}"
-              DIGEST=$(docker buildx imagetools inspect "${IMG}:${REL_TAG}" --format '{{json .Manifest.Digest}}' | tr -d '"')
-              cosign sign --yes "${IMG}@${DIGEST}"
-            else
-              echo "::notice::No GHCR image found for ${IMG}:${SRC_TAG}; skipping image tag promotion."
+          git add "$VALUES_FILE" "$RAW_FILE"
+          git commit -m "ci: deploy ${TAG} [skip ci]"
+          for i in 1 2 3; do
+            if git pull --rebase origin "$BRANCH" && git push origin "HEAD:$BRANCH"; then
+              exit 0
             fi
+            echo "Push rejected (attempt ${i}); retrying..."
+            sleep $((i * 5))
           done
-
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG_NAME: ${{ needs.create-semver-tag.outputs.version_tag || github.ref_name }}
-        run: gh release create "$TAG_NAME" --generate-notes
+          exit 1

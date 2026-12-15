@@ -1,0 +1,59 @@
+name: Lint
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  lint:
+    name: Checkstyle, Scripts & YAML
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: "21"
+          distribution: temurin
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Run Spotless and Checkstyle
+        working-directory: backend
+        run: ./mvnw -B validate spotless:check checkstyle:check
+
+      - name: Validate shell scripts, Compose, and YAML
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          sh_files=(scripts/*.sh local/*.sh)
+          if [ "${#sh_files[@]}" -gt 0 ]; then
+            bash -n "${sh_files[@]}"
+            shellcheck -x "${sh_files[@]}"
+          fi
+          docker compose config --quiet
+          python3 -c '
+          import glob, yaml
+          patterns = (
+              "gitops/**/*.yml",
+              "gitops/**/*.yaml",
+              ".github/**/*.yml",
+              "k8s/**/*.yml",
+              "compose.yaml",
+              "ansible/*.yml",
+              "ansible/group_vars/*.yml",
+          )
+          files = sorted({f for pat in patterns for f in glob.glob(pat, recursive=True)})
+          for f in files:
+              with open(f, encoding="utf-8") as fh:
+                  list(yaml.safe_load_all(fh))
+          print(f"Parsed {len(files)} YAML files")
+          '
