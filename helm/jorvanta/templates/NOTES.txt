@@ -1,0 +1,25 @@
+Jorvanta ({{ .Chart.AppVersion }}) has been deployed to namespace {{ .Release.Namespace }}.
+
+1. Check rollout and workload health:
+   kubectl -n {{ .Release.Namespace }} get rollout,pods,svc,pvc
+
+2. Run the in-cluster Helm smoke test:
+   helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+{{- if .Values.gateway.enabled }}
+3. Resolve the Envoy Gateway address:
+   kubectl -n {{ .Release.Namespace }} get gateway {{ .Values.gateway.name }} -o jsonpath="{.status.addresses[0].value}{\"\n\"}"
+{{- if and .Values.gateway.hostname .Values.gateway.tls.enabled }}
+   URL: https://{{ .Values.gateway.hostname }}
+{{- else }}
+   URL: http://<GATEWAY_ADDRESS>
+{{- end }}
+{{- else }}
+3. Port-forward locally:
+   kubectl -n {{ .Release.Namespace }} port-forward svc/backend-stable 8080:{{ .Values.backend.service.port }}
+   URL: http://localhost:8080
+{{- end }}
+
+4. Health & Prometheus metrics:
+   - Readiness/Liveness: http://backend-stable:{{ .Values.backend.service.port }}/actuator/health
+   - Metrics port: :8081/actuator/prometheus

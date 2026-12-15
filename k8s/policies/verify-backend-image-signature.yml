@@ -1,0 +1,47 @@
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-jorvanta-backend-signature
+  annotations:
+    policies.kyverno.io/title: Verify the Jorvanta backend image signature
+    policies.kyverno.io/category: Supply Chain Security
+    policies.kyverno.io/description: Require keyless Cosign signatures from the repository's trusted publishing workflows.
+spec:
+  validationActions:
+    - Deny
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - ""
+        apiVersions:
+          - v1
+        operations:
+          - CREATE
+          - UPDATE
+        resources:
+          - pods
+  matchImageReferences:
+    - glob: ghcr.io/ashish-6-24/jorvanta-backend*
+  credentials:
+    secrets:
+      - ghcr-pull-credentials
+  attestors:
+    - name: cosign
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: '(?i)^https://github\.com/ashish-6-24/jorvanta/\.github/workflows/docker_push\.yml@refs/heads/main$'
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: '(?i)^https://github\.com/ashish-6-24/jorvanta/\.github/workflows/bump\.yml@refs/heads/main$'
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: '(?i)^https://github\.com/ashish-6-24/jorvanta/\.github/workflows/bump\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validationConfigurations:
+    required: true
+    verifyDigest: true
+  validations:
+    - message: Backend images must be signed by a trusted Jorvanta GitHub Actions workflow.
+      expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(result, result > 0)

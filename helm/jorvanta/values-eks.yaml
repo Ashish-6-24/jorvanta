@@ -1,0 +1,12 @@
+# EKS overrides applied alongside the published GHCR OCI Helm chart via Argo CD multi-source.
+# Verify node kernel (>= 6.3) and containerd (>= 2.0) on live nodes via: kubectl get nodes -o wide
+hostUsers: false
+
+backend:
+  image:
+    # TODO: Automated digest PRs update these two fields after CI signs and pushes to GHCR.
+    tag: "__BACKEND_IMAGE_TAG__"
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+argocd:
+  postSyncSmoke: true
