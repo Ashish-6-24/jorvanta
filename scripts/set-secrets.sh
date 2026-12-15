@@ -20,7 +20,7 @@ for arg in "$@"; do
   esac
 done
 
-for bin in aws; do command -v "$bin" >/dev/null || die "Missing required CLI: $bin"; done
+command -v aws >/dev/null || die "Missing required CLI: aws"
 [ "$GENERATE" -eq 0 ] || command -v openssl >/dev/null || die "Missing required CLI for --generate: openssl"
 
 REGION="$(get_region)"
