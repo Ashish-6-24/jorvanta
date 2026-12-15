@@ -1,0 +1,22 @@
+# Wave -3: Create namespaces and PSA enforcement labels before operators and Secrets sync.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: namespaces
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/__GH_OWNER__/jorvanta.git
+    targetRevision: main
+    path: gitops/namespaces
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

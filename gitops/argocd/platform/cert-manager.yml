@@ -1,0 +1,68 @@
+# Wave -2: Installs after Envoy Gateway (Wave -3) so Gateway API CRDs are already registered at startup.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: default
+  source:
+    repoURL: https://charts.jetstack.io
+    chart: cert-manager
+    targetRevision: v1.21.1
+    helm:
+      valuesObject:
+        crds:
+          enabled: true
+          keep: true
+        global:
+          # Isolate pods in Linux user namespaces (GA in K8s 1.36 / EKS AL2023)
+          hostUsers: false
+        # Renders --enable-gateway-api; replaces the legacy enableGatewayAPI gate
+        config:
+          apiVersion: controller.config.cert-manager.io/v1alpha1
+          kind: ControllerConfiguration
+          gatewayAPI:
+            enabled: true
+        # Query public resolvers for ACME HTTP-01 self-checks so CoreDNS negative caching cannot stall issuance
+        extraArgs:
+          - --acme-http01-solver-nameservers=8.8.8.8:53,1.1.1.1:53
+        resources:
+          requests:
+            cpu: 10m
+            memory: 128Mi
+          limits:
+            memory: 128Mi
+        webhook:
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 64Mi
+        cainjector:
+          resources:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              memory: 128Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # ServerSideApply avoids the 262144-byte last-applied-configuration annotation limit on CRDs
+      - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 20s
+        factor: 2
+        maxDuration: 5m

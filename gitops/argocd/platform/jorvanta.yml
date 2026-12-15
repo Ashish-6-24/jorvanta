@@ -1,0 +1,44 @@
+# Wave 0: Jorvanta application chart from GHCR OCI with EKS values overrides.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: jorvanta
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: default
+  sources:
+    - repoURL: ghcr.io/__GH_OWNER__/charts
+      chart: jorvanta
+      targetRevision: 0.1.0
+      helm:
+        releaseName: jorvanta
+        valueFiles:
+          - $values/helm/jorvanta/values-eks.yaml
+    - repoURL: https://github.com/__GH_OWNER__/jorvanta.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: jorvanta
+  ignoreDifferences:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: jorvanta-backend
+      namespace: jorvanta
+      jqPathExpressions:
+        - .spec.rules[].backendRefs[].weight
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 20s
+        factor: 2
+        maxDuration: 5m

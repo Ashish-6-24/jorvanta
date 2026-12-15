@@ -1,0 +1,42 @@
+# Optional manual alternative to platform/jorvanta.yml for deploying raw k8s/ manifests instead of the Helm chart.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: jorvanta-raw
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/__GH_OWNER__/jorvanta.git
+      targetRevision: main
+      path: k8s/app
+    # Switch between k8s/gateway-http (no domain) and k8s/gateway-https (with __DOMAIN__ + TLS).
+    - repoURL: https://github.com/__GH_OWNER__/jorvanta.git
+      targetRevision: main
+      path: k8s/gateway-https
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: jorvanta
+  ignoreDifferences:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: jorvanta-backend
+      namespace: jorvanta
+      jqPathExpressions:
+        - .spec.rules[].backendRefs[].weight
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 20s
+        factor: 2
+        maxDuration: 5m

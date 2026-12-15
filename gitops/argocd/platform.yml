@@ -1,0 +1,21 @@
+# App-of-apps entrypoint: applying this file reconciles every platform and app in gitops/argocd/platform/.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: jorvanta-root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/__GH_OWNER__/jorvanta.git
+    targetRevision: main
+    path: gitops/argocd/platform
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

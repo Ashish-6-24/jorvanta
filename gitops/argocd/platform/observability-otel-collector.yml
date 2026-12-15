@@ -1,0 +1,38 @@
+# Wave 1: OpenTelemetry Collector receiving OTLP traces (:4318) from Jorvanta and forwarding to Tempo (:4317).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: observability-otel-collector
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  sources:
+    - repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+      chart: opentelemetry-collector
+      targetRevision: 0.184.3
+      helm:
+        releaseName: otel-collector
+        valueFiles:
+          - $values/gitops/observability/otel-collector-values.yml
+    - repoURL: https://github.com/__GH_OWNER__/jorvanta.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 20s
+        factor: 2
+        maxDuration: 5m

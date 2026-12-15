@@ -1,0 +1,137 @@
+# Prometheus + Grafana + node-exporter + kube-state-metrics (+ kubelet cAdvisor). Alertmanager disabled.
+# Chart: prometheus-community/kube-prometheus-stack (tuned for ephemeral 2x t3a.large EKS Spot nodes).
+
+prometheus:
+  prometheusSpec:
+    # Pick up every ServiceMonitor, PodMonitor, and PrometheusRule across jorvanta, monitoring, and envoy-gateway-system.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+    retention: 2d
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    # k8s-podspec-pro defaults supported by kube-prometheus-stack
+    hostUsers: false
+    enableServiceLinks: false
+    terminationGracePeriodSeconds: 600
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 512Mi
+
+alertmanager:
+  # Disabled until receivers/routes are configured so no idle StatefulSet consumes Spot capacity.
+  enabled: false
+
+# cAdvisor (per-container CPU/memory/network) is built into the kubelet; no separate cAdvisor DaemonSet needed.
+kubelet:
+  enabled: true
+  serviceMonitor:
+    cAdvisor: true
+
+# EKS control-plane components are managed by AWS and cannot be scraped.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeProxy: false
+    kubernetesSystemControllerManager: false
+    kubernetesSystemScheduler: false
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 128Mi
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 64Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 32Mi
+
+grafana:
+  defaultDashboardsEnabled: false
+  # Credentials come from gitops/external-secrets/monitoring-externalsecret.yml.
+  adminUser: admin
+  admin:
+    existingSecret: jorvanta-monitoring-secret
+    userKey: admin-user
+    passwordKey: grafana_password
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 512Mi
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+      folderAnnotation: grafana_folder
+  # Prometheus datasource is provisioned by the chart (uid: prometheus).
+  # Link Loki logs <-> Tempo traces <-> Prometheus service metrics.
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.monitoring.svc.cluster.local:3100
+      jsonData:
+        derivedFields:
+          - name: TraceID
+            matcherRegex: 'trace_id=(\w+)'
+            url: '$${__value.raw}'
+            datasourceUid: tempo
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.monitoring.svc.cluster.local:3200
+      jsonData:
+        tracesToLogsV2:
+          datasourceUid: loki
+          spanStartTimeShift: '-5m'
+          spanEndTimeShift: '5m'
+          customQuery: true
+          query: '{namespace="jorvanta"} |= "$${__trace.traceId}"'
+        tracesToMetrics:
+          datasourceUid: prometheus
+          spanStartTimeShift: '-5m'
+          spanEndTimeShift: '5m'
+          queries:
+            - name: "Backend request rate"
+              query: 'sum(rate(http_server_requests_seconds_count{namespace="jorvanta"}[1m]))'
+            - name: "Backend p95 latency"
+              query: 'histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{namespace="jorvanta"}[5m])))'
+        serviceMap:
+          datasourceUid: prometheus
+        nodeGraph:
+          enabled: true

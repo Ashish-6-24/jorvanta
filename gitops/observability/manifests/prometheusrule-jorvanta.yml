@@ -1,0 +1,88 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jorvanta
+  namespace: monitoring
+  labels:
+    release: observability
+    app.kubernetes.io/part-of: jorvanta
+spec:
+  groups:
+    - name: jorvanta.rules
+      rules:
+        - alert: JorvantaBackendDown
+          expr: absent(up{namespace="jorvanta",pod=~"backend-.*"}) or up{namespace="jorvanta",pod=~"backend-.*"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Jorvanta backend metrics target is down"
+            runbook: "kubectl -n jorvanta get pods,rollouts && kubectl -n jorvanta logs -l app.kubernetes.io/name=backend --tail=50"
+
+        - alert: JorvantaHighMemory
+          expr: max(container_memory_working_set_bytes{namespace="jorvanta",pod=~"backend-.*",container="backend"}) > 0.85 * 768 * 1024 * 1024
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Jorvanta backend memory usage > 85% of 768Mi limit"
+            runbook: "kubectl -n jorvanta top pods && kubectl -n jorvanta describe rollout backend"
+
+        - alert: JorvantaCanaryHigh5xx
+          expr: |
+            (
+              sum(rate(http_server_requests_seconds_count{namespace="jorvanta",service="backend-canary",status=~"5.."}[1m]))
+              /
+              clamp_min(sum(rate(http_server_requests_seconds_count{namespace="jorvanta",service="backend-canary"}[1m])), 0.001)
+            ) >= 0.05
+          for: 30s
+          labels:
+            severity: critical
+          annotations:
+            summary: "Jorvanta canary 5xx error ratio >= 5%"
+            runbook: "kubectl argo rollouts get rollout backend -n jorvanta --watch"
+
+        - alert: JorvantaPVCUnbound
+          expr: kube_persistentvolumeclaim_status_phase{namespace="jorvanta",phase="Pending"} == 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "A PVC in jorvanta is stuck Pending"
+            runbook: "kubectl -n jorvanta describe pvc && kubectl -n kube-system logs -l app=ebs-csi-controller"
+
+        - alert: JorvantaMySQLDown
+          expr: kube_statefulset_status_replicas_ready{namespace="jorvanta",statefulset="mysql"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "MySQL StatefulSet has 0 ready replicas"
+            runbook: "kubectl -n jorvanta get pvc,pod -l app.kubernetes.io/name=mysql && kubectl -n jorvanta logs sts/mysql"
+
+        - alert: JorvantaOllamaDown
+          expr: kube_deployment_status_replicas_available{namespace="jorvanta",deployment="ollama"} == 0
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Ollama Deployment has 0 available replicas"
+            runbook: "kubectl -n jorvanta get pvc,pod -l app.kubernetes.io/name=ollama && kubectl -n jorvanta logs deploy/ollama"
+
+        - alert: JorvantaOllamaThrottled
+          expr: rate(container_cpu_cfs_throttled_seconds_total{namespace="jorvanta",container="ollama"}[5m]) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Ollama CPU is throttled — inference will be slow (check T3/T3a burst credits)"
+            runbook: "kubectl -n jorvanta top pod -l app.kubernetes.io/name=ollama"
+
+        - alert: JorvantaSecretSyncFailed
+          expr: kube_pod_container_status_waiting_reason{namespace="jorvanta",reason="CreateContainerConfigError"} == 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Jorvanta pod blocked by CreateContainerConfigError (ExternalSecret sync failure)"
+            runbook: "kubectl -n jorvanta describe externalsecret mysql-credentials"

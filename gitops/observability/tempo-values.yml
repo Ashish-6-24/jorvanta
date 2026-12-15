@@ -1,0 +1,42 @@
+# Tempo trace storage receiving OTLP/gRPC from otel-collector . 
+# Chart: grafana-community/tempo
+fullnameOverride: tempo
+
+tempo:
+  retention: 24h
+  reportingEnabled: false
+  storage:
+    trace:
+      backend: local
+      wal:
+        path: /var/tempo/wal
+      local:
+        path: /var/tempo/traces
+  receivers:
+    # Keep default jaeger block intact; the chart Service template references receivers.jaeger.protocols.*.
+    otlp:
+      protocols:
+        grpc:
+          endpoint: "0.0.0.0:4317"
+        http:
+          endpoint: "0.0.0.0:4318"
+  metricsGenerator:
+    enabled: false
+  securityContext:
+    allowPrivilegeEscalation: false
+    privileged: false
+    capabilities:
+      drop:
+        - ALL
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 256Mi
+
+persistence:
+  enabled: false
+
+serviceMonitor:
+  enabled: true
