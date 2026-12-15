@@ -1,0 +1,115 @@
+name: GitOps Release
+
+on:
+  workflow_call:
+    secrets:
+      GITOPS_PAT:
+        required: false
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      release_bump:
+        description: "Optional SemVer tag release bump (none, patch, minor, major)"
+        type: choice
+        default: none
+        options:
+          - none
+          - patch
+          - minor
+          - major
+
+permissions: {}
+
+concurrency:
+  group: gitops-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  create-semver-tag:
+    name: Create Next SemVer Tag
+    if: github.event_name == 'workflow_dispatch' && inputs.release_bump != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      version_tag: ${{ steps.tag.outputs.version_tag }}
+    steps:
+      - name: Checkout repository with tags
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITOPS_PAT || secrets.GITHUB_TOKEN }}
+          persist-credentials: true
+
+      - name: Compute and push SemVer tag
+        id: tag
+        env:
+          BUMP_TYPE: ${{ inputs.release_bump }}
+        run: |
+          set -euo pipefail
+          LATEST=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          LATEST="${LATEST:-v0.0.0}"
+          IFS='.' read -r MAJ MIN PAT <<< "${LATEST#v}"
+          case "$BUMP_TYPE" in
+            major) MAJ=$((MAJ + 1)); MIN=0; PAT=0 ;;
+            minor) MIN=$((MIN + 1)); PAT=0 ;;
+            patch) PAT=$((PAT + 1)) ;;
+            *) echo "::error::Invalid bump type: $BUMP_TYPE"; exit 1 ;;
+          esac
+          NEXT="v${MAJ}.${MIN}.${PAT}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$NEXT" -m "Release ${NEXT}"
+          git push origin "$NEXT"
+          echo "version_tag=${NEXT}" >> "$GITHUB_OUTPUT"
+
+  semver-release:
+    name: Promote Images & Create GitHub Release
+    needs: [create-semver-tag]
+    if: always() && !cancelled() && ((github.event_name == 'push' && github.ref_type == 'tag') || needs.create-semver-tag.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+
+      - name: Promote & sign release container images (if published for commit)
+        env:
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
+          REL_TAG: ${{ needs.create-semver-tag.outputs.version_tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          OWNER_LOWER=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
+          SHORT_SHA=$(echo "$SHA" | cut -c1-7)
+          SRC_TAG="sha-${SHORT_SHA}"
+          for comp in backend; do
+            IMG="ghcr.io/${OWNER_LOWER}/jorvanta-${comp}"
+            if docker buildx imagetools inspect "${IMG}:${SRC_TAG}" >/dev/null 2>&1; then
+              docker buildx imagetools create -t "${IMG}:${REL_TAG}" "${IMG}:${SRC_TAG}"
+              DIGEST=$(docker buildx imagetools inspect "${IMG}:${REL_TAG}" --format '{{json .Manifest.Digest}}' | tr -d '"')
+              cosign sign --yes "${IMG}@${DIGEST}"
+            else
+              echo "::notice::No GHCR image found for ${IMG}:${SRC_TAG}; skipping image tag promotion."
+            fi
+          done
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ needs.create-semver-tag.outputs.version_tag || github.ref_name }}
+        run: gh release create "$TAG_NAME" --generate-notes

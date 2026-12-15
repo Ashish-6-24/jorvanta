@@ -1,0 +1,7 @@
+# Require owner approval on GitOps, policy, CI, and infrastructure changes before merging to main.
+*                       @Ashish-6-24
+/helm/                  @Ashish-6-24
+/k8s/                   @Ashish-6-24
+/gitops/                @Ashish-6-24
+/terraform/             @Ashish-6-24
+/.github/               @Ashish-6-24

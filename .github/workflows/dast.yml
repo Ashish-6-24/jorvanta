@@ -1,0 +1,153 @@
+name: DAST (OWASP ZAP)
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        default: ephemeral
+      target_url:
+        type: string
+        default: ""
+      scan_type:
+        type: string
+        default: baseline
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Scan mode: ephemeral (local compose) or live (deployed URL)"
+        type: choice
+        default: ephemeral
+        options:
+          - ephemeral
+          - live
+      target_url:
+        description: "Target URL when mode=live (defaults to vars.DAST_TARGET_URL)"
+        type: string
+        default: ""
+      scan_type:
+        description: "OWASP ZAP scan type (baseline or api)"
+        type: choice
+        default: baseline
+        options:
+          - baseline
+          - api
+  schedule:
+    - cron: "0 3 * * 0"
+
+permissions: {}
+
+jobs:
+  dast-ephemeral:
+    name: Ephemeral Stack DAST
+    if: ${{ github.event_name != 'schedule' && (inputs.mode || 'ephemeral') == 'ephemeral' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Check backend readiness for ephemeral stack
+        id: ready
+        run: |
+          if find backend/src -type f -name '*.java' | grep -q .; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping ephemeral DAST because backend Java sources are absent."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download scanned backend image if available
+        if: steps.ready.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: image-backend-tar
+          path: /tmp/image-tar
+
+      - name: Start ephemeral compose stack (MySQL + Backend)
+        if: steps.ready.outputs.ready == 'true'
+        run: |
+          for tar in /tmp/image-tar/image-*.tar.gz; do
+            [ -f "$tar" ] && gunzip -c "$tar" | docker load
+          done
+          docker compose up -d mysql
+          echo "Waiting for MySQL health..."
+          for _ in $(seq 1 30); do
+            if docker compose exec -T mysql mysqladmin ping -h localhost -u root -pjorvanta_local_root_pw >/dev/null 2>&1; then
+              break
+            fi
+            sleep 3
+          done
+          docker compose up -d --no-deps --build backend
+          echo "Waiting for backend HTTP readiness..."
+          for _ in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8080/actuator/health >/dev/null 2>&1; then
+              echo "Backend is healthy."
+              exit 0
+            fi
+            sleep 3
+          done
+          docker compose logs --tail=100
+          echo "::error::Ephemeral stack did not become healthy in time."
+          exit 1
+
+      - name: Check backend OpenAPI spec availability
+        if: steps.ready.outputs.ready == 'true'
+        id: openapi
+        run: |
+          if curl -fsS http://127.0.0.1:8080/v3/api-docs >/dev/null 2>&1; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run OWASP ZAP API Scan on Backend OpenAPI
+        if: steps.ready.outputs.ready == 'true' && (inputs.scan_type == 'api' || steps.openapi.outputs.available == 'true')
+        uses: zaproxy/action-api-scan@5158fe4d9d8fcc75ea204db81317cce7f9e5453d # v0.10.0
+        with:
+          target: "http://127.0.0.1:8080/v3/api-docs"
+          format: openapi
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: zap-ephemeral-backend-api
+
+      - name: Run OWASP ZAP Baseline on Backend
+        if: steps.ready.outputs.ready == 'true' && steps.openapi.outputs.available != 'true' && inputs.scan_type != 'api'
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: "http://127.0.0.1:8080/login"
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: zap-ephemeral-backend
+
+      - name: Tear down ephemeral compose stack
+        if: always() && steps.ready.outputs.ready == 'true'
+        run: docker compose down -v
+
+  dast-live:
+    name: Live Target DAST
+    if: ${{ (inputs.mode == 'live' || github.event_name == 'schedule') && (inputs.target_url != '' || vars.DAST_TARGET_URL != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Run OWASP ZAP Baseline against live URL
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: ${{ inputs.target_url || vars.DAST_TARGET_URL }}
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: zap-live-scan
