@@ -1,0 +1,38 @@
+# Staging first: Let's Encrypt production allows only 5 auth FAILURES per hostname per hour.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    email: __EMAIL__
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    # ClusterIssuer account secret lands in cert-manager namespace, not jorvanta.
+    privateKeySecretRef:
+      name: letsencrypt-staging-account-key
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - kind: Gateway
+                name: jorvanta-gateway
+                namespace: jorvanta
+                # Omit sectionName so the HTTP-01 solver HTTPRoute attaches cleanly to :80.
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    email: __EMAIL__
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - kind: Gateway
+                name: jorvanta-gateway
+                namespace: jorvanta

@@ -1,0 +1,257 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jorvanta-sloth-slo-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: jorvanta
+  annotations:
+    grafana_folder: Jorvanta
+data:
+  jorvanta-sloth-slo.json: |
+    {
+      "title": "Jorvanta \u2014 Sloth SLO & Error Budget (99.5%)",
+      "uid": "jorvanta-sloth-slo",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "15s",
+      "timezone": "browser",
+      "tags": [
+        "jorvanta",
+        "sloth",
+        "slo",
+        "error-budget"
+      ],
+      "panels": [
+        {
+          "id": 1,
+          "type": "stat",
+          "title": "Availability SLO Target",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 0,
+            "y": 0
+          },
+          "targets": [
+            {
+              "expr": "100 * slo:objective:ratio{sloth_service=\"jorvanta-api\"}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "decimals": 2
+            }
+          }
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "30d Error Budget Remaining",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 6,
+            "y": 0
+          },
+          "targets": [
+            {
+              "expr": "100 * slo:period_error_budget_remaining:ratio{sloth_service=\"jorvanta-api\"}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "decimals": 2,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 25
+                  },
+                  {
+                    "color": "green",
+                    "value": 50
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "Current 5m Availability SLI",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 12,
+            "y": 0
+          },
+          "targets": [
+            {
+              "expr": "100 * (1 - slo:sli_error:ratio_rate5m{sloth_service=\"jorvanta-api\"})",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "decimals": 3,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 99.5
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "Current 5m Burn Rate (x Budget)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 18,
+            "y": 0
+          },
+          "targets": [
+            {
+              "expr": "slo:current_burn_rate:ratio{sloth_service=\"jorvanta-api\"}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 2,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 6
+                  },
+                  {
+                    "color": "red",
+                    "value": 14.4
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "Multi-Window Error Ratio (5m / 30m / 1h / 6h)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 4
+          },
+          "targets": [
+            {
+              "expr": "slo:sli_error:ratio_rate5m{sloth_service=\"jorvanta-api\"}",
+              "legendFormat": "5m error ratio",
+              "refId": "A"
+            },
+            {
+              "expr": "slo:sli_error:ratio_rate30m{sloth_service=\"jorvanta-api\"}",
+              "legendFormat": "30m error ratio",
+              "refId": "B"
+            },
+            {
+              "expr": "slo:sli_error:ratio_rate1h{sloth_service=\"jorvanta-api\"}",
+              "legendFormat": "1h error ratio",
+              "refId": "C"
+            },
+            {
+              "expr": "slo:sli_error:ratio_rate6h{sloth_service=\"jorvanta-api\"}",
+              "legendFormat": "6h error ratio",
+              "refId": "D"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit"
+            }
+          }
+        },
+        {
+          "id": 6,
+          "type": "timeseries",
+          "title": "Error Budget Burn Rate (5m vs 30d Period)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 4
+          },
+          "targets": [
+            {
+              "expr": "slo:current_burn_rate:ratio{sloth_service=\"jorvanta-api\"}",
+              "legendFormat": "current burn rate (5m)",
+              "refId": "A"
+            },
+            {
+              "expr": "slo:period_burn_rate:ratio{sloth_service=\"jorvanta-api\"}",
+              "legendFormat": "30d period burn rate",
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none"
+            }
+          }
+        }
+      ]
+    }
