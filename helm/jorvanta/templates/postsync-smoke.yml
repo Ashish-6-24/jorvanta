@@ -1,0 +1,61 @@
+{{- if .Values.argocd.postSyncSmoke }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: jorvanta-postsync-smoke
+  labels:
+    app.kubernetes.io/name: backend-test
+    app.kubernetes.io/part-of: jorvanta
+    app.kubernetes.io/component: helm-test
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 120
+  ttlSecondsAfterFinished: 300 # Clean up completed PostSync verification Pods.
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: backend-test
+        app.kubernetes.io/part-of: jorvanta
+        app.kubernetes.io/component: helm-test
+    spec:
+      restartPolicy: Never
+      serviceAccountName: backend
+      automountServiceAccountToken: false # Smoke test does not call the Kubernetes API.
+      enableServiceLinks: false # Use backend Service DNS name instead of injected env vars.
+      {{- if not (kindIs "invalid" .Values.hostUsers) }}
+      hostUsers: {{ .Values.hostUsers }} # Isolate container UIDs from host UIDs (GA in Kubernetes 1.36).
+      {{- end }}
+      terminationGracePeriodSeconds: 60 # Exceed 30s default for clean signal handling.
+      securityContext:
+        runAsNonRoot: true # Refuse to start if the image would run as root.
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault # Apply the runtime's default syscall filter.
+      containers:
+        - name: smoke-check
+          image: {{ .Values.backend.initImage | quote }} # Pin digest to satisfy Kyverno require-image-digest.
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              wget -q -O /dev/null "http://backend-stable:{{ .Values.backend.service.port }}/api/test"
+              wget -q -O /dev/null "http://backend-stable:{{ .Values.backend.service.port }}/login"
+          resources:
+            requests:
+              cpu: 50m # Reserve minimal CPU for smoke test execution.
+              memory: 32Mi # Match limit to avoid memory overcommit.
+            limits:
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false # Prevent setuid binaries from gaining privileges.
+            privileged: false # Keep test container unprivileged.
+            readOnlyRootFilesystem: true # Smoke check writes nothing to disk.
+            capabilities:
+              drop:
+                - ALL
+{{- end }}

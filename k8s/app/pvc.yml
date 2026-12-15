@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-data
+  namespace: jorvanta
+  labels:
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: jorvanta
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi

@@ -1,0 +1,89 @@
+# Hardened defaults for Jorvanta. Templates enforce non-root, seccomp, probes, and Burstable QoS.
+
+# User namespaces (GA in K8s 1.36; requires Linux 6.3+ and containerd 2.0+).
+hostUsers: false
+
+imagePullSecrets:
+  - name: ghcr-pull-credentials
+
+backend:
+  replicas: 2
+  image:
+    repository: ghcr.io/ashish-6-24/jorvanta-backend
+    # Replaced automatically via CI digest PR in values-eks.yaml.
+    tag: "__BACKEND_IMAGE_TAG__"
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  initImage: "busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"
+  simulateCanaryError: false
+  service:
+    type: ClusterIP
+    port: 8080
+    nodePort: null
+    trafficDistribution: PreferSameZone
+  # Memory limit = request (no CPU limit to avoid throttling; Burstable QoS).
+  resources:
+    cpu: 250m
+    memory: 768Mi
+  rollout:
+    canaryPause: 60s
+    analysisEnabled: true
+    prometheusAddress: http://observability-kube-prometh-prometheus.monitoring.svc.cluster.local:9090
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 4
+    cpuUtilization: 70
+  pdb:
+    enabled: true
+    minAvailable: 1
+    maxUnavailable: null
+
+mysql:
+  image: "mysql:8.4@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378"
+  database: jorvanta
+  user: jorvanta
+  storage: 10Gi
+  storageClass: ""
+  resources:
+    cpu: 250m
+    memory: 1Gi
+  externalSecret: true
+  # Local kind credentials only (ignored when externalSecret is true).
+  devRootPassword: jorvanta_local_root_pw
+  devAppPassword: jorvanta_local_dev_pw
+
+ollama:
+  image: "ollama/ollama:0.5.7@sha256:7e672211886f8bd4448a98ed577e26c816b9e8b052112860564afaa2c105800e"
+  model: tinyllama
+  storage: 10Gi
+  storageClass: ""
+  resources:
+    cpu: 500m
+    memory: 4Gi
+  # job: separate one-shot Job with HTTPS egress (EKS); initContainer: inside Deployment (kind)
+  modelPullMode: job
+  modelPullMemory: 2Gi
+
+gateway:
+  enabled: true
+  name: jorvanta-gateway
+  # Empty hostname = HTTP only on the NLB address; set domain + tls.enabled=true for HTTPS.
+  hostname: __DOMAIN__
+  tls:
+    enabled: true
+    clusterIssuer: letsencrypt-prod
+
+observability:
+  serviceMonitor: true
+  podMonitor: false
+  tracing:
+    enabled: true
+    otlpEndpoint: http://otel-collector.monitoring.svc.cluster.local:4318
+    sampler: parentbased_traceidratio
+    samplerArg: "1.0"
+
+networkPolicy:
+  enabled: true
+
+argocd:
+  postSyncSmoke: false

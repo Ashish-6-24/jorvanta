@@ -1,0 +1,117 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+  namespace: jorvanta
+  labels:
+    app.kubernetes.io/name: mysql
+    app.kubernetes.io/part-of: jorvanta
+spec:
+  serviceName: mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mysql
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mysql
+        app.kubernetes.io/part-of: jorvanta
+        app.kubernetes.io/component: database
+    spec:
+      serviceAccountName: mysql
+      automountServiceAccountToken: false # MySQL does not call the Kubernetes API.
+      enableServiceLinks: false # Use mysql DNS name instead of injected environment variables.
+      hostUsers: false # Isolate container UIDs from host UIDs (GA in K8s 1.36; remove if EKS nodes run kernel < 6.3 or containerd < 2.0).
+      terminationGracePeriodSeconds: 600 # Give MySQL time to flush and close cleanly during shutdown.
+      securityContext:
+        runAsNonRoot: true # Refuse to start if the image would run as root.
+        runAsUser: 999 # Match the mysql user's numeric UID in the image.
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault # Apply the runtime's default syscall filter.
+      containers:
+        - name: mysql
+          image: mysql:8.4@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378 # Pin tested MySQL digest.
+          ports:
+            - name: mysql
+              containerPort: 3306
+              protocol: TCP # Document the database listening port.
+          env:
+            - name: MYSQL_DATABASE
+              value: jorvanta
+            - name: MYSQL_USER
+              value: jorvanta
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-credentials
+                  key: root-password
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-credentials
+                  key: app-password
+          resources:
+            requests:
+              cpu: 250m # Reserve CPU while allowing bursts on idle capacity.
+              memory: 1Gi # Reserve the full memory ceiling; memory cannot be throttled.
+            limits:
+              memory: 1Gi # Match request to avoid node-wide OOM risk; no CPU limit.
+          startupProbe: # Allow MySQL time to initialize its persistent data directory.
+            exec:
+              command: ["mysqladmin", "ping", "--host=127.0.0.1", "--silent"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe: # Route clients only while MySQL accepts connections.
+            exec:
+              command: ["mysqladmin", "ping", "--host=127.0.0.1", "--silent"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe: # Restart MySQL only if local health checks stop responding.
+            exec:
+              command: ["mysqladmin", "ping", "--host=127.0.0.1", "--silent"]
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false # Prevent setuid binaries from gaining privileges.
+            privileged: false
+            readOnlyRootFilesystem: true # Restrict runtime writes to /var/lib/mysql, /var/run/mysqld, and /tmp.
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+              subPath: mysql # Avoid root lost+found directory on ext4 EBS volumes breaking mysqld init.
+            - name: mysql-run
+              mountPath: /var/run/mysqld
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: mysql-run
+          emptyDir:
+            sizeLimit: 32Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          app.kubernetes.io/name: mysql
+          app.kubernetes.io/part-of: jorvanta
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 10Gi

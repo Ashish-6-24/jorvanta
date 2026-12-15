@@ -1,0 +1,229 @@
+{{- $pullScript := `set -eu
+OLLAMA_HOST=127.0.0.1:11434 ollama serve &
+server_pid=$!
+trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+until OLLAMA_HOST=http://127.0.0.1:11434 ollama list >/dev/null 2>&1; do
+  if ! kill -0 "$server_pid" 2>/dev/null; then
+    echo "Ollama server exited before becoming ready." >&2
+    exit 1
+  fi
+  sleep 3
+done
+if OLLAMA_HOST=http://127.0.0.1:11434 ollama list | awk 'NR>1 {print $1}' | grep -Eq "^${OLLAMA_MODEL}(:|$)"; then
+  echo "Model ${OLLAMA_MODEL} already cached in /models; skipping pull."
+else
+  OLLAMA_HOST=http://127.0.0.1:11434 ollama pull "$OLLAMA_MODEL"
+fi` -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  labels:
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: jorvanta
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate # RWO volume: never run two Ollama pods at once.
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ollama
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ollama
+        app.kubernetes.io/part-of: jorvanta
+        app.kubernetes.io/component: ai
+    spec:
+      serviceAccountName: ollama
+      automountServiceAccountToken: false # Ollama does not call the Kubernetes API.
+      enableServiceLinks: false # Use Ollama Service DNS name instead of injected environment variables.
+      {{- if not (kindIs "invalid" .Values.hostUsers) }}
+      hostUsers: {{ .Values.hostUsers }} # Isolate container UIDs from host UIDs (GA in Kubernetes 1.36).
+      {{- end }}
+      terminationGracePeriodSeconds: 600 # Allow in-flight model requests to shut down cleanly.
+      securityContext:
+        runAsNonRoot: true # Refuse to start if the image would run as root.
+        runAsUser: 1000 # Match the numeric non-root user in the Ollama image.
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault # Apply the runtime's default syscall filter.
+      {{- if eq .Values.ollama.modelPullMode "initContainer" }}
+      initContainers:
+        - name: pull-model
+          image: {{ .Values.ollama.image | quote }} # Pin tested Ollama digest.
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              {{- $pullScript | nindent 14 }}
+          env:
+            - name: HOME
+              value: /models
+            - name: OLLAMA_MODELS
+              value: /models
+            - name: OLLAMA_MODEL
+              value: {{ .Values.ollama.model | quote }}
+          resources:
+            requests:
+              cpu: 250m
+              memory: {{ .Values.ollama.modelPullMemory }}
+            limits:
+              memory: {{ .Values.ollama.modelPullMemory }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: ollama-data
+              mountPath: /models
+            - name: tmp
+              mountPath: /tmp
+      {{- end }}
+      containers:
+        - name: ollama
+          image: {{ .Values.ollama.image | quote }} # Pin tested Ollama digest.
+          ports:
+            - name: http
+              containerPort: 11434
+              protocol: TCP # Document the Ollama API listening port.
+          env:
+            - name: HOME
+              value: /models
+            - name: OLLAMA_HOST
+              value: 0.0.0.0:11434
+            - name: OLLAMA_MODELS
+              value: /models
+          resources:
+            requests:
+              cpu: {{ .Values.ollama.resources.cpu }} # Reserve CPU while allowing bursts on idle capacity.
+              memory: {{ .Values.ollama.resources.memory }} # Reserve the full memory ceiling; memory cannot be throttled.
+            limits:
+              memory: {{ .Values.ollama.resources.memory }} # Match request to avoid node-wide OOM risk; no CPU limit.
+          startupProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe: # Keep traffic off Ollama until its server is ready.
+            httpGet:
+              path: /api/tags
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe: # Restart Ollama only if its server stops responding.
+            httpGet:
+              path: /api/tags
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false # Prevent setuid binaries from gaining privileges.
+            privileged: false # Keep Ollama container unprivileged.
+            readOnlyRootFilesystem: true # Persist keys/models on /models and temp files in /tmp emptyDir.
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: ollama-data
+              mountPath: /models
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: ollama-data
+          persistentVolumeClaim:
+            claimName: ollama-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+{{- if eq .Values.ollama.modelPullMode "job" }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ollama-model-pull
+  labels:
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: jorvanta
+    app.kubernetes.io/component: model-pull
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
+spec:
+  backoffLimit: 5
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 300 # Clean up completed pull Pods so PVC attachments release promptly.
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ollama
+        app.kubernetes.io/part-of: jorvanta
+        app.kubernetes.io/component: model-pull
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: ollama
+      automountServiceAccountToken: false # Model pull job does not call the Kubernetes API.
+      enableServiceLinks: false # Use explicit DNS names instead of injected environment variables.
+      {{- if not (kindIs "invalid" .Values.hostUsers) }}
+      hostUsers: {{ .Values.hostUsers }} # Isolate container UIDs from host UIDs (GA in Kubernetes 1.36).
+      {{- end }}
+      terminationGracePeriodSeconds: 600 # Allow model download process to stop cleanly.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pull-model
+          image: {{ .Values.ollama.image | quote }} # Pin tested Ollama digest.
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              {{- $pullScript | nindent 14 }}
+          env:
+            - name: HOME
+              value: /models
+            - name: OLLAMA_MODELS
+              value: /models
+            - name: OLLAMA_MODEL
+              value: {{ .Values.ollama.model | quote }}
+          resources:
+            requests:
+              cpu: 250m
+              memory: {{ .Values.ollama.modelPullMemory }}
+            limits:
+              memory: {{ .Values.ollama.modelPullMemory }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: ollama-data
+              mountPath: /models
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: ollama-data
+          persistentVolumeClaim:
+            claimName: ollama-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+{{- end }}

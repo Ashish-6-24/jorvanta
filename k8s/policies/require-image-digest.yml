@@ -1,0 +1,48 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-image-digest
+  annotations:
+    policies.kyverno.io/title: Require digest-pinned images
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/description: Jorvanta workloads must use image references pinned by digest.
+spec:
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  autogen:
+    podControllers:
+      controllers:
+        - deployments
+        - statefulsets
+        - daemonsets
+        - jobs
+        - cronjobs
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - ""
+        apiVersions:
+          - v1
+        operations:
+          - CREATE
+          - UPDATE
+        resources:
+          - pods
+    objectSelector:
+      matchLabels:
+        app.kubernetes.io/part-of: jorvanta
+  matchConditions:
+    - name: jorvanta-namespace
+      expression: object.metadata.namespace == 'jorvanta'
+  validationActions:
+    - Deny
+  validations:
+    - message: "Pin every container image to a registry SHA-256 digest (for example, image:tag@sha256:digest)."
+      expression: >-
+        object.spec.containers.all(container,
+          container.image.matches('^.+@sha256:[a-f0-9]{64}$')) &&
+        object.spec.?initContainers.orValue([]).all(container,
+          container.image.matches('^.+@sha256:[a-f0-9]{64}$'))

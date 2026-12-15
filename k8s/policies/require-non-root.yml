@@ -1,0 +1,46 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-non-root
+  annotations:
+    policies.kyverno.io/title: Require non-root workloads
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/description: Jorvanta application pods must run as non-root users.
+spec:
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  autogen:
+    podControllers:
+      controllers:
+        - deployments
+        - statefulsets
+        - daemonsets
+        - jobs
+        - cronjobs
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - ""
+        apiVersions:
+          - v1
+        operations:
+          - CREATE
+          - UPDATE
+        resources:
+          - pods
+    objectSelector:
+      matchLabels:
+        app.kubernetes.io/part-of: jorvanta
+  matchConditions:
+    - name: jorvanta-namespace
+      expression: object.metadata.namespace == 'jorvanta'
+  validationActions:
+    - Deny
+  validations:
+    - message: "Set spec.securityContext.runAsNonRoot to true."
+      expression: >-
+        has(object.spec.securityContext) &&
+        object.spec.securityContext.runAsNonRoot == true
