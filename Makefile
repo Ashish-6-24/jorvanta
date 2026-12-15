@@ -13,12 +13,12 @@ help:
 	@echo "  make generate-slos Generate MWMB PrometheusRule YAML from Sloth SLO spec"
 
 lint: tf-validate
-	cd backend && ./mvnw -B validate checkstyle:check
+	cd backend && ./mvnw -B validate spotless:check checkstyle:check
 	docker compose config --quiet
 	helm lint --strict ./helm/jorvanta
 	helm lint --strict ./helm/jorvanta -f ./helm/jorvanta/values.yaml -f ./helm/jorvanta/values-eks.yaml
-	bash -n scripts/*.sh local/*.sh
-	@command -v shellcheck >/dev/null 2>&1 && shellcheck -x scripts/*.sh local/*.sh || echo "shellcheck not installed; bash -n passed"
+	@bash -c 'shopt -s nullglob; files=(scripts/*.sh local/*.sh); [ $${#files[@]} -eq 0 ] || bash -n "$${files[@]}"'
+	@bash -c 'shopt -s nullglob; files=(scripts/*.sh local/*.sh); if [ $${#files[@]} -eq 0 ]; then exit 0; fi; if command -v shellcheck >/dev/null 2>&1; then shellcheck -x "$${files[@]}"; else echo "shellcheck not installed; bash -n passed"; fi'
 	@command -v yamllint >/dev/null 2>&1 && yamllint -c .yamllint.yml . || python3 -c "import glob, sys, yaml; [list(yaml.safe_load_all(open(f))) for pat in sys.argv[1:] for f in glob.glob(pat, recursive=True)]" ".github/workflows/*.yml" "gitops/**/*.yml" "k8s/**/*.yml" "compose.yaml" ".github/dependabot.yml" "ansible/*.yml" "ansible/group_vars/*.yml"
 	@command -v actionlint >/dev/null 2>&1 && actionlint || echo "actionlint not installed (skipping workflow lint)"
 	@command -v hadolint >/dev/null 2>&1 && hadolint backend/Dockerfile || echo "hadolint not installed (skipping Dockerfile lint)"
@@ -69,6 +69,5 @@ tf-validate:
 eks-destroy:
 	./scripts/destroy.sh
 
-SLOTH_IMAGE ?= ghcr.io/slok/sloth@sha256:3a40c43f585a810badfb6ba5cf6165b84504f98a1e39e8715ad21991ab4e2902
 generate-slos:
-	@if command -v sloth >/dev/null 2>&1; then sloth generate -i gitops/observability/slos/jorvanta-slo-spec.yaml -o gitops/observability/manifests/prometheusrule-jorvanta-slo.yaml; else docker run --rm -v $(CURDIR):/work -w /work $(SLOTH_IMAGE) generate -i gitops/observability/slos/jorvanta-slo-spec.yaml > gitops/observability/manifests/prometheusrule-jorvanta-slo.yaml.tmp && mv gitops/observability/manifests/prometheusrule-jorvanta-slo.yaml.tmp gitops/observability/manifests/prometheusrule-jorvanta-slo.yaml; fi
+	@if command -v sloth >/dev/null 2>&1; then sloth generate -i gitops/observability/slos/jorvanta-slo-spec.yaml -o gitops/observability/manifests/prometheusrule-jorvanta-slo.yaml; else echo "sloth CLI not installed; install from https://sloth.dev to regenerate SLOs"; exit 1; fi

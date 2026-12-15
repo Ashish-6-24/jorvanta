@@ -1,0 +1,16 @@
+title = "Jorvanta Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow documented local-dev placeholder strings in .env.example and docker-compose.yml"
+paths = [
+  '''^\.env\.example$''',
+]
+regexes = [
+  '''jorvanta_local_(dev|root)_pw''',
+  '''change-this-to-a-long-random-string-for-local-dev-only''',
+  '''https://hooks\.slack\.com/services/CHANGE/ME/NOW''',
+  '''CHANGE_ME_OUT_OF_BAND''',
+]

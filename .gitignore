@@ -14,24 +14,20 @@ Thumbs.db
 .vscode/
 *.iml
 *.swp
+*.bak
 
 # Local AI / Virtualenv / Tooling
 .venv/
 .serena/
+.codegraph/
 skills-lock.json
 
 # Java / Maven
 target/
 backend/target/
 backend/.mvn/wrapper/maven-wrapper.jar
-*.log
-
-# Node / Frontend
-frontend/node_modules/
-frontend/dist/
-frontend/playwright-report/
-frontend/test-results/
 coverage/
+*.log
 
 # Terraform
 **/.terraform/
@@ -51,3 +47,7 @@ backend.hcl
 # Local backups / temp
 tmp/
 *.tar.gz
+*.local.yaml
+local/
+values-kind.yaml
+.agents/
