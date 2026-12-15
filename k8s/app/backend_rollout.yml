@@ -116,7 +116,7 @@ spec:
                 - ALL
       containers:
         - name: backend
-          image: ghcr.io/ashish-6-24/jorvanta-backend:__BACKEND_IMAGE_TAG__@sha256:0000000000000000000000000000000000000000000000000000000000000000 # TODO: Replace with published, Cosign-signed image reference.
+          image: __DOCKERHUB_USER__/jorvanta-backend:__BACKEND_IMAGE_TAG__@sha256:0000000000000000000000000000000000000000000000000000000000000000 # managed by bump.yml (image)
           ports:
             - name: http
               containerPort: 8080

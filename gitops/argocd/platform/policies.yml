@@ -1,4 +1,4 @@
-# Wave -1: Kyverno admission and image signature policies applied after Kyverno (Wave -2) & GHCR credentials.
+# Wave -1: Kyverno admission policies applied after Kyverno (Wave -2).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
