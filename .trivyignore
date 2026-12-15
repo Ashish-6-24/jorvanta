@@ -1,0 +1,14 @@
+# Documented EKS cost-optimization & stateful workload exceptions for Trivy
+
+# AWS-0132: AWS-managed SSE-S3 (AES256) used intentionally on the remote state bucket to avoid $1/mo KMS CMK fee
+AVD-AWS-0132
+
+# KSV-0014: Stateful MySQL and Ollama pods require writable runtime/data paths (backend keeps readOnlyRootFilesystem: true)
+AVD-KSV-0014
+
+# AWS-0040 / AWS-0041: Operator workstation /32 allowlist (var.admin_cidr; 192.0.2.1/32 blocked by deploy.sh) avoids $7-36/mo Bastion/VPN for ephemeral EKS runs
+AVD-AWS-0040
+AVD-AWS-0041
+
+# AWS-0104: EKS worker nodes require HTTPS egress to Docker Hub, GitHub, HuggingFace, and AWS APIs across dynamic CDN IPs
+AVD-AWS-0104

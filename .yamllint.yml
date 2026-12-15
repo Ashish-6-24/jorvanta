@@ -1,0 +1,18 @@
+extends: default
+
+ignore: |
+  **/.terraform/
+  **/node_modules/
+  **/target/
+  **/dist/
+  **/helm/*/templates/
+
+rules:
+  document-start: disable
+  line-length:
+    max: 220
+    level: warning
+  truthy:
+    check-keys: false
+  comments:
+    min-spaces-from-content: 1
