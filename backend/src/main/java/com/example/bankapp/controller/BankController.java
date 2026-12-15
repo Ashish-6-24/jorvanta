@@ -1,7 +1,10 @@
 package com.example.bankapp.controller;
 
 import com.example.bankapp.model.Account;
+import com.example.bankapp.model.Transaction;
 import com.example.bankapp.service.AccountService;
+import java.math.BigDecimal;
+import org.springframework.data.domain.Page;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -10,99 +13,108 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.math.BigDecimal;
-
+/** MVC controller for registration, login, dashboard operations, and paginated ledger history. */
 @Controller
 public class BankController {
 
-    private final AccountService accountService;
+  private final AccountService accountService;
 
-    public BankController(AccountService accountService) {
-        this.accountService = accountService;
-    }
+  public BankController(AccountService accountService) {
+    this.accountService = accountService;
+  }
 
-    @GetMapping("/")
-    public String home() {
-        return "redirect:/dashboard";
-    }
+  @GetMapping("/")
+  public String home() {
+    return "redirect:/dashboard";
+  }
 
-    @GetMapping("/login")
-    public String loginPage() {
-        return "login";
-    }
+  @GetMapping("/login")
+  public String loginPage() {
+    return "login";
+  }
 
-    @GetMapping("/register")
-    public String registerPage() {
-        return "register";
-    }
+  @GetMapping("/register")
+  public String registerPage() {
+    return "register";
+  }
 
-    @PostMapping("/register")
-    public String register(@RequestParam String username,
-                           @RequestParam String password,
-                           Model model) {
-        if (accountService.registerAccount(username, password)) {
-            return "redirect:/login?registered";
-        }
-        model.addAttribute("error", true);
-        return "register";
+  /** Registers a new user account or re-renders registration with validation feedback. */
+  @PostMapping("/register")
+  public String register(
+      @RequestParam(defaultValue = "") String username,
+      @RequestParam(defaultValue = "") String password,
+      Model model) {
+    String error = accountService.registerAccount(username, password);
+    if (error == null) {
+      return "redirect:/login?registered";
     }
+    model.addAttribute("error", error);
+    model.addAttribute("enteredUsername", username.trim());
+    return "register";
+  }
 
-    @GetMapping("/dashboard")
-    public String dashboard(@AuthenticationPrincipal Account account, Model model) {
-        Account currentAccount = accountService.loadUserByUsername(account.getUsername());
-        model.addAttribute("account", currentAccount);
-        model.addAttribute("recentTransactions",
-                accountService.getTransactionHistory(currentAccount).stream().limit(5).toList());
-        return "dashboard";
-    }
+  /** Renders the dashboard with fresh DB balance and up to 5 recent transactions. */
+  @GetMapping("/dashboard")
+  public String dashboard(@AuthenticationPrincipal Account account, Model model) {
+    Account currentAccount = accountService.getFreshAccount(account);
+    model.addAttribute("account", currentAccount);
+    model.addAttribute("recentTransactions", accountService.getRecentTransactions(currentAccount));
+    return "dashboard";
+  }
 
-    @PostMapping("/deposit")
-    public String deposit(@AuthenticationPrincipal Account account,
-                          @RequestParam BigDecimal amount,
-                          RedirectAttributes redirectAttributes) {
-        try {
-            accountService.deposit(account, amount);
-        } catch (IllegalArgumentException ex) {
-            redirectAttributes.addFlashAttribute("error", ex.getMessage());
-        }
-        return "redirect:/dashboard";
+  /** Deposits funds into the authenticated user account. */
+  @PostMapping("/deposit")
+  public String deposit(
+      @AuthenticationPrincipal Account account,
+      @RequestParam BigDecimal amount,
+      RedirectAttributes redirectAttributes) {
+    String error = accountService.deposit(account, amount);
+    if (error != null) {
+      redirectAttributes.addFlashAttribute("error", error);
     }
+    return "redirect:/dashboard";
+  }
 
-    @PostMapping("/withdraw")
-    public String withdraw(@AuthenticationPrincipal Account account,
-                           @RequestParam BigDecimal amount,
-                           RedirectAttributes redirectAttributes) {
-        try {
-            if (!accountService.withdraw(account, amount)) {
-                redirectAttributes.addFlashAttribute("error", "Insufficient funds.");
-            }
-        } catch (IllegalArgumentException ex) {
-            redirectAttributes.addFlashAttribute("error", ex.getMessage());
-        }
-        return "redirect:/dashboard";
+  /** Withdraws funds from the authenticated user account. */
+  @PostMapping("/withdraw")
+  public String withdraw(
+      @AuthenticationPrincipal Account account,
+      @RequestParam BigDecimal amount,
+      RedirectAttributes redirectAttributes) {
+    String error = accountService.withdraw(account, amount);
+    if (error != null) {
+      redirectAttributes.addFlashAttribute("error", error);
     }
+    return "redirect:/dashboard";
+  }
 
-    @PostMapping("/transfer")
-    public String transfer(@AuthenticationPrincipal Account account,
-                           @RequestParam String toUsername,
-                           @RequestParam BigDecimal amount,
-                           RedirectAttributes redirectAttributes) {
-        try {
-            String error = accountService.transferAmount(account, toUsername, amount);
-            if (error != null) {
-                redirectAttributes.addFlashAttribute("error", error);
-            }
-        } catch (IllegalArgumentException ex) {
-            redirectAttributes.addFlashAttribute("error", ex.getMessage());
-        }
-        return "redirect:/dashboard";
+  /** Transfers funds from the authenticated user account to a named recipient. */
+  @PostMapping("/transfer")
+  public String transfer(
+      @AuthenticationPrincipal Account account,
+      @RequestParam String toUsername,
+      @RequestParam BigDecimal amount,
+      RedirectAttributes redirectAttributes) {
+    String error = accountService.transferAmount(account, toUsername, amount);
+    if (error != null) {
+      redirectAttributes.addFlashAttribute("error", error);
     }
+    return "redirect:/dashboard";
+  }
 
-    @GetMapping("/transactions")
-    public String transactions(@AuthenticationPrincipal Account account, Model model) {
-        Account currentAccount = accountService.loadUserByUsername(account.getUsername());
-        model.addAttribute("account", currentAccount);
-        model.addAttribute("transactions", accountService.getTransactionHistory(currentAccount));
-        return "transactions";
-    }
+  /** Renders paginated transaction history, newest first. */
+  @GetMapping("/transactions")
+  public String transactions(
+      @AuthenticationPrincipal Account account,
+      @RequestParam(defaultValue = "0") int page,
+      Model model) {
+    Account currentAccount = accountService.getFreshAccount(account);
+    Page<Transaction> result = accountService.getTransactionPage(currentAccount, page);
+    model.addAttribute("account", currentAccount);
+    model.addAttribute("transactions", result.getContent());
+    model.addAttribute("currentPage", result.getNumber());
+    model.addAttribute("totalPages", result.getTotalPages());
+    model.addAttribute("totalElements", result.getTotalElements());
+    return "transactions";
+  }
 }

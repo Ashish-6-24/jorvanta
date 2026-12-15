@@ -23,13 +23,14 @@
             <p>Set up your personal banking profile.</p>
 
             <div th:if="${error}" class="alert">
-                <i class="bi bi-exclamation-circle"></i> Username already taken or account details are invalid.
+                <i class="bi bi-exclamation-circle"></i> <span th:text="${error}">Username already taken or account details are invalid.</span>
             </div>
 
             <form th:action="@{/register}" method="post">
                 <div class="auth-field">
                     <label class="form-label" for="username">Username</label>
                     <input type="text" class="form-control" id="username" name="username"
+                           th:value="${enteredUsername}"
                            placeholder="Username" required autofocus>
                 </div>
                 <div class="auth-field">

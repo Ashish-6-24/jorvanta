@@ -17,21 +17,21 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class CanaryTestControllerTests {
 
-    @Autowired
-    private MockMvc mockMvc;
+  @Autowired private MockMvc mockMvc;
 
-    @Test
-    void apiTestPermittedWithoutAuthAndReturnsOkByDefault() throws Exception {
-        mockMvc.perform(get("/api/test"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ok"));
-    }
+  @Test
+  void apiTestPermittedWithoutAuthAndReturnsOkByDefault() throws Exception {
+    mockMvc
+        .perform(get("/api/test"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("ok"));
+  }
 
-    @Test
-    void apiTestReturnsInternalServerErrorWhenSimulated() {
-        CanaryTestController controller = new CanaryTestController(true);
-        var response = controller.test();
-        Assertions.assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-        Assertions.assertEquals("error", response.getBody().get("status"));
-    }
+  @Test
+  void apiTestReturnsInternalServerErrorWhenSimulated() {
+    CanaryTestController controller = new CanaryTestController(true);
+    var response = controller.test();
+    Assertions.assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    Assertions.assertEquals("error", response.getBody().get("status"));
+  }
 }
