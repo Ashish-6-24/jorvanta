@@ -3,11 +3,11 @@ variable "TAG" {
 }
 
 variable "REGISTRY" {
-  default = "ghcr.io"
+  default = "docker.io"
 }
 
 variable "IMAGE_NAME" {
-  default = "ashish-6-24/jorvanta-backend"
+  default = "__DOCKERHUB_USER__/jorvanta-backend"
 }
 
 variable "SOURCE_URL" {
