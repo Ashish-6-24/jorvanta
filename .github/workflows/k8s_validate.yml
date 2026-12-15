@@ -1,0 +1,76 @@
+name: Kubernetes Validation
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  k8s-validate:
+    name: Helm, Kubeconform & Trivy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+
+      - name: Install kubeconform (SHA256 verified)
+        env:
+          KC_VERSION: "v0.8.0"
+          KC_SHA256: "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883"
+        run: |
+          set -euo pipefail
+          ARCHIVE="kubeconform-linux-amd64.tar.gz"
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KC_VERSION}/${ARCHIVE}" -o "$ARCHIVE"
+          echo "${KC_SHA256}  ${ARCHIVE}" | sha256sum -c -
+          tar -xzf "$ARCHIVE" kubeconform
+          mv kubeconform "$HOME/.local/bin/kubeconform"
+          chmod +x "$HOME/.local/bin/kubeconform"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          rm -f "$ARCHIVE"
+
+      - name: Helm lint and schema validation
+        run: |
+          set -euo pipefail
+          helm lint --strict ./helm/jorvanta
+          helm lint --strict ./helm/jorvanta -f ./helm/jorvanta/values.yaml -f ./helm/jorvanta/values-eks.yaml
+          helm template jorvanta ./helm/jorvanta --namespace jorvanta \
+            | kubeconform -kubernetes-version 1.36.0 -strict -ignore-missing-schemas -summary
+          helm template jorvanta ./helm/jorvanta --namespace jorvanta \
+            --set gateway.hostname="" --set gateway.tls.enabled=false \
+            | kubeconform -kubernetes-version 1.36.0 -strict -ignore-missing-schemas -summary
+          helm template jorvanta ./helm/jorvanta --namespace jorvanta \
+            -f ./helm/jorvanta/values.yaml -f ./helm/jorvanta/values-eks.yaml \
+            | kubeconform -kubernetes-version 1.36.0 -strict -ignore-missing-schemas -summary
+          kubeconform -kubernetes-version 1.36.0 -strict -ignore-missing-schemas -summary \
+            k8s/app k8s/gateway-http k8s/gateway-https k8s/policies \
+            gitops/namespaces gitops/argocd/platform.yml gitops/argocd/jorvanta-raw.yml gitops/argocd/platform \
+            gitops/cert-manager gitops/external-secrets gitops/gateway gitops/observability/manifests
+
+      - name: Trivy Helm config scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: helm/jorvanta
+          trivyignores: .trivyignore
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+
+      - name: Trivy K8s config scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: k8s
+          trivyignores: .trivyignore
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: "1"
