@@ -1,0 +1,30 @@
+---
+# Clones the Jorvanta repo into the home folder.
+#
+#   ansible-playbook -i inventory.ini 03-clone-repo.yml
+#
+# Point repo_url in group_vars/jorvanta.yml at YOUR fork first — Argo CD deploys
+# from whatever that says, and you cannot push to someone else's repo.
+
+- name: Clone the Jorvanta repo
+  hosts: jorvanta
+  become: true
+
+  tasks:
+    - name: Clone the repo
+      ansible.builtin.git:
+        repo: "{{ repo_url }}"
+        dest: "/home/{{ login_user }}/jorvanta"
+        version: "{{ repo_branch }}"
+        # false so a re-run never throws away local edits
+        update: false
+      become: true
+      become_user: "{{ login_user }}"
+
+    - name: Remind to run configure.sh if using a fork
+      ansible.builtin.debug:
+        msg: >-
+          If you forked Ashish-6-24/jorvanta, point repo_url in
+          group_vars/jorvanta.yml at your fork and run ./scripts/configure.sh
+          so Argo CD and Cosign policies match your repository.
+      when: "'Ashish-6-24' in repo_url"
