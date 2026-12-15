@@ -45,8 +45,8 @@ kubectl -n argocd get deploy argocd-server >/dev/null 2>&1 \
   || die "Argo CD not found in namespace argocd (ensure terraform apply completed with enable_argocd=true)"
 ok "Argo CD server reachable"
 
-if grep -q "__GH_OWNER__\|__AWS_REGION__" gitops/argocd/platform.yml gitops/argocd/platform/*.yml gitops/external-secrets/secret-store.yml; then
-  die "Unconfigured placeholders found (__GH_OWNER__ or __AWS_REGION__). Run ./scripts/configure.sh first."
+if grep -q "__GH_OWNER__\|__AWS_REGION__\|__DOCKERHUB_USER__" gitops/argocd/platform.yml gitops/argocd/platform/*.yml gitops/external-secrets/secret-store.yml helm/jorvanta/values.yaml; then
+  die "Unconfigured placeholders found (__GH_OWNER__, __AWS_REGION__, or __DOCKERHUB_USER__). Run ./scripts/configure.sh first."
 fi
 ok "No critical placeholders left in GitOps manifests"
 
@@ -78,8 +78,11 @@ if wait_for external-secrets deploy/external-secrets 600; then
     [ "$ready" = "True" ] && break
     sleep 10
   done
-  [ "${ready:-}" = "True" ] && ok "ClusterSecretStore aws-ssm-store Ready" \
-    || warn "ClusterSecretStore not Ready yet: check kubectl -n external-secrets logs deploy/external-secrets"
+  if [ "${ready:-}" = "True" ]; then
+    ok "ClusterSecretStore aws-ssm-store Ready"
+  else
+    warn "ClusterSecretStore not Ready yet: check kubectl -n external-secrets logs deploy/external-secrets"
+  fi
 fi
 
 say "Waiting for Jorvanta rollout (Ollama model pull on first boot may take 3-5 minutes)"

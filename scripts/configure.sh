@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Configure repo owner/branch, AWS region, domain, and Let's Encrypt email across GitOps, Helm, and Terraform.
+# Configure repo owner/branch, Docker Hub user, AWS region, domain, and Let's Encrypt email.
 # Usage:
-#   ./scripts/configure.sh --repo OWNER/jorvanta --region ap-southeast-2 --domain jorvanta.example.com --email you@example.com
+#   ./scripts/configure.sh --repo OWNER/jorvanta --dockerhub USER --region ap-southeast-2 [--domain DOMAIN --email EMAIL | --http-only]
 #   ./scripts/configure.sh   # interactive prompt fallback
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,16 +9,18 @@ cd "$ROOT"
 # shellcheck source=scripts/lib.sh
 . scripts/lib.sh
 
-REPO="" BRANCH="" REGION="" DOMAIN="" EMAIL=""
+REPO="" BRANCH="" DOCKERHUB="" REGION="" DOMAIN="" EMAIL="" HTTP_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --repo)    REPO="${2:-}";   shift 2 ;;
-    --branch)  BRANCH="${2:-}"; shift 2 ;;
-    --region)  REGION="${2:-}"; shift 2 ;;
-    --domain)  DOMAIN="${2:-}"; shift 2 ;;
-    --email)   EMAIL="${2:-}";  shift 2 ;;
-    -h|--help) sed -n "2,6p" "$0"; exit 0 ;;
-    *)         die "Unknown option: $1 (see --help)" ;;
+    --repo)      REPO="${2:-}";      shift 2 ;;
+    --branch)    BRANCH="${2:-}";    shift 2 ;;
+    --dockerhub) DOCKERHUB="${2:-}"; shift 2 ;;
+    --region)    REGION="${2:-}";    shift 2 ;;
+    --domain)    DOMAIN="${2:-}";    shift 2 ;;
+    --email)     EMAIL="${2:-}";     shift 2 ;;
+    --http-only) HTTP_ONLY=1;        shift ;;
+    -h|--help)   sed -n "2,6p" "$0"; exit 0 ;;
+    *)           die "Unknown option: $1 (see --help)" ;;
   esac
 done
 
@@ -27,37 +29,44 @@ sedi() {
   sed -i.bak -E "$1" "$2" && rm -f "$2.bak"
 }
 
-if [ -z "$REPO$BRANCH$REGION$DOMAIN$EMAIL" ]; then
-  [ -t 0 ] || die "No flags provided and stdin is non-interactive; pass --repo/--region/--domain/--email"
+if [ -z "$REPO$BRANCH$DOCKERHUB$REGION$DOMAIN$EMAIL" ] && [ "$HTTP_ONLY" -eq 0 ]; then
+  [ -t 0 ] || die "No flags provided and stdin is non-interactive; pass --repo/--dockerhub/--region"
   read -r -p "Domain (e.g. jorvanta.example.com, or blank for HTTP-only NLB): " DOMAIN
-  read -r -p "Email for Let's Encrypt alerts: " EMAIL
-  read -r -p "GitHub repo (OWNER/REPO, e.g. Ashish-6-24/jorvanta): " REPO
-  if [ -z "$REGION" ]; then
-    DEFAULT_REGION="$(terraform -chdir=terraform output -raw aws_region 2>/dev/null || tfvar aws_region us-east-1)"
-    read -r -p "AWS region [${DEFAULT_REGION}]: " REGION
-    REGION="${REGION:-$DEFAULT_REGION}"
+  [ -n "$DOMAIN" ] || HTTP_ONLY=1
+  if [ -n "$DOMAIN" ]; then
+    read -r -p "Email for Let's Encrypt alerts: " EMAIL
   fi
+  read -r -p "GitHub repo (OWNER/REPO, e.g. Ashish-6-24/jorvanta): " REPO
+  read -r -p "Docker Hub username: " DOCKERHUB
+  DEFAULT_REGION="$(terraform -chdir=terraform output -raw aws_region 2>/dev/null || tfvar aws_region ap-southeast-2)"
+  read -r -p "AWS region [${DEFAULT_REGION}]: " REGION
+  REGION="${REGION:-$DEFAULT_REGION}"
 fi
 
 if [ -n "$REPO" ]; then
   [[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die "--repo must be OWNER/REPO"
   OWNER="${REPO%%/*}"
-  OWNER_LOWER="$(echo "$OWNER" | tr "[:upper:]" "[:lower:]")"
   REPO_LOWER="$(echo "${REPO#*/}" | tr "[:upper:]" "[:lower:]")"
-  say "Updating GitOps, CODEOWNERS, Cosign policy, and Helm/Bake refs for $OWNER/$REPO_LOWER"
+  say "Updating GitOps, CODEOWNERS, Bake, and Ansible refs for $OWNER/$REPO_LOWER"
   for f in gitops/argocd/*.yml gitops/argocd/platform/*.yml; do
     [ -f "$f" ] || continue
     sedi "s|https://github\.com/(__GH_OWNER__|[A-Za-z0-9._-]+)/jorvanta\.git|https://github.com/${REPO}.git|g" "$f"
-    sedi "s|ghcr\.io/(__GH_OWNER__|[a-z0-9._-]+)/charts|ghcr.io/${OWNER_LOWER}/charts|g" "$f"
   done
   sedi "s|@__GH_OWNER__|@${OWNER}|g; s|@Ashish-6-24|@${OWNER}|g" .github/CODEOWNERS
-  sedi "s|ghcr\.io/[^/]+/jorvanta-backend|ghcr.io/${OWNER_LOWER}/jorvanta-backend|g" helm/jorvanta/values.yaml
-  sedi "s|ghcr\.io/[^/]+/jorvanta-backend|ghcr.io/${OWNER_LOWER}/jorvanta-backend|g" k8s/app/backend_rollout.yml
-  sedi "s|ghcr\.io/[^/]+/jorvanta-backend|ghcr.io/${OWNER_LOWER}/jorvanta-backend|g" backend/docker-bake.hcl
   sedi "s|github\.com/[^/]+/jorvanta|github.com/${OWNER}/${REPO_LOWER}|g" backend/docker-bake.hcl
-  sedi "s|ghcr\.io/[^/]+/jorvanta-backend|ghcr.io/${OWNER_LOWER}/jorvanta-backend|g; s|github\\\.com/[^/]+/jorvanta|github\\\\.com/${OWNER_LOWER}/${REPO_LOWER}|g" k8s/policies/verify-backend-image-signature.yml
   sedi "s|^(repo_url:[[:space:]]*).*|\1https://github.com/${REPO}.git|" ansible/group_vars/jorvanta.yml
   ok "Repository references updated"
+fi
+
+if [ -n "$DOCKERHUB" ]; then
+  DOCKERHUB_LOWER="$(echo "$DOCKERHUB" | tr "[:upper:]" "[:lower:]")"
+  [[ "$DOCKERHUB_LOWER" =~ ^[a-z0-9._-]+$ ]] || die "Invalid Docker Hub username: $DOCKERHUB"
+  say "Setting Docker Hub repository -> ${DOCKERHUB_LOWER}/jorvanta-backend"
+  sedi "s|(__DOCKERHUB_USER__|[a-z0-9._-]+)/jorvanta-backend|${DOCKERHUB_LOWER}/jorvanta-backend|g" helm/jorvanta/values.yaml
+  sedi "s|(__DOCKERHUB_USER__|[a-z0-9._-]+)/jorvanta-backend|${DOCKERHUB_LOWER}/jorvanta-backend|g" helm/jorvanta/values-eks.yaml
+  sedi "s|(__DOCKERHUB_USER__|[a-z0-9._-]+)/jorvanta-backend|${DOCKERHUB_LOWER}/jorvanta-backend|g" k8s/app/backend_rollout.yml
+  sedi "s|(__DOCKERHUB_USER__|[a-z0-9._-]+)/jorvanta-backend|${DOCKERHUB_LOWER}/jorvanta-backend|g" backend/docker-bake.hcl
+  ok "Docker Hub repository updated (remember to set GitHub var DOCKERHUB_USERNAME=${DOCKERHUB_LOWER} & secret DOCKERHUB_TOKEN)"
 fi
 
 if [ -n "$BRANCH" ]; then
@@ -83,9 +92,15 @@ fi
 
 if [ -n "$DOMAIN" ]; then
   say "Setting Gateway domain -> $DOMAIN"
-  sedi "s|__DOMAIN__|${DOMAIN}|g; s|(hostname:[[:space:]]*)[^[:space:]]+|\1${DOMAIN}|" helm/jorvanta/values.yaml
+  sedi "s|__DOMAIN__|${DOMAIN}|g; s|(hostname:[[:space:]]*)[^[:space:]]*|\1${DOMAIN}|" helm/jorvanta/values.yaml
+  sedi "s|^([[:space:]]*enabled:[[:space:]]*)false([[:space:]]*)$|\1true\2|" helm/jorvanta/values.yaml
   sedi "s|__DOMAIN__|${DOMAIN}|g" k8s/gateway-https/gateway.yml
   ok "Domain updated in helm/jorvanta/values.yaml and k8s/gateway-https/gateway.yml"
+elif [ "$HTTP_ONLY" -eq 1 ]; then
+  say "Configuring HTTP-only NLB mode (no domain / TLS disabled)"
+  sedi "s|(hostname:[[:space:]]*)__DOMAIN__|\1\"\"|; s|(hostname:[[:space:]]*)[^[:space:]]+|\1\"\"|" helm/jorvanta/values.yaml
+  sedi "s|^([[:space:]]*enabled:[[:space:]]*)true([[:space:]]*)$|\1false\2|" helm/jorvanta/values.yaml
+  ok "Gateway set to HTTP-only in helm/jorvanta/values.yaml"
 fi
 
 if [ -n "$EMAIL" ]; then

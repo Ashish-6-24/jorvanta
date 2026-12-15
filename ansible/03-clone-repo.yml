@@ -26,5 +26,5 @@
         msg: >-
           If you forked Ashish-6-24/jorvanta, point repo_url in
           group_vars/jorvanta.yml at your fork and run ./scripts/configure.sh
-          so Argo CD and Cosign policies match your repository.
+          so Argo CD applications match your repository.
       when: "'Ashish-6-24' in repo_url"

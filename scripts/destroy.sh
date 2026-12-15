@@ -67,7 +67,9 @@ if [ "$DO_MAIN" -eq 1 ]; then
       echo "  waiting... load balancers: $LB, PVCs: $PVC"
       sleep 20
     done
-    [ "$LB" = "0" ] && [ "$PVC" = "0" ] || die "LoadBalancers ($LB) or PVCs ($PVC) still remain; clean up before destroying VPC"
+    if [ "$LB" != "0" ] || [ "$PVC" != "0" ]; then
+      die "LoadBalancers ($LB) or PVCs ($PVC) still remain; clean up before destroying VPC"
+    fi
     ok "No LoadBalancer services or PVCs remain"
   else
     warn "kubectl cannot reach $CLUSTER in $REGION; skipping in-cluster drain"
