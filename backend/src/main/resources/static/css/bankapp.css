@@ -502,3 +502,32 @@ a { color: inherit; text-decoration: none; }
     .transactions-table th:nth-child(1), .transactions-table td:nth-child(1) { display:none; }
     .transactions-table th, .transactions-table td { padding-inline:8px; }
 }
+
+.pagination-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 16px;
+}
+.page-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border: 1px solid var(--jv-line);
+    border-radius: 10px;
+    background: var(--jv-card);
+    color: var(--jv-text);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+}
+.page-btn.disabled {
+    pointer-events: none;
+    opacity: 0.45;
+}
+.page-info {
+    font-size: 13px;
+    color: var(--jv-muted);
+}

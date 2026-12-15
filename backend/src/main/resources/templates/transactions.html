@@ -8,7 +8,7 @@
         <header class="topbar">
             <div class="topbar-title">
                 <h1>Transactions</h1>
-                <p>Review money movement across your account.</p>
+                <p>Review money movement across your account. <span th:if="${totalElements != null}" th:text="${totalElements + (totalElements == 1 ? ' record' : ' records')}" style="margin-left:8px;font-weight:600;"></span></p>
             </div>
             <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
                 <i id="themeIcon" class="bi bi-sun-fill"></i>
@@ -46,6 +46,15 @@
                 <a th:href="@{/dashboard}" class="btn btn-primary" style="margin-top:12px;">Add funds</a>
             </div>
         </section>
+        <nav class="pagination-bar" th:if="${totalPages != null and totalPages > 1}" aria-label="Transaction pages">
+            <a class="page-btn" th:classappend="${currentPage == 0} ? 'disabled'" th:href="@{/transactions(page=${currentPage - 1})}">
+                <i class="bi bi-chevron-left"></i> Previous
+            </a>
+            <span class="page-info">Page <strong th:text="${currentPage + 1}">1</strong> of <strong th:text="${totalPages}">1</strong></span>
+            <a class="page-btn" th:classappend="${currentPage + 1 >= totalPages} ? 'disabled'" th:href="@{/transactions(page=${currentPage + 1})}">
+                Next <i class="bi bi-chevron-right"></i>
+            </a>
+        </nav>
     </main>
 
     <nav class="mobile-nav">

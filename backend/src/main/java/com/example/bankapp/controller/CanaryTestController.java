@@ -13,19 +13,22 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api")
 public class CanaryTestController {
 
-    private final boolean simulateCanaryError;
+  private final boolean simulateCanaryError;
 
-    public CanaryTestController(
-            @Value("${SIMULATE_CANARY_ERROR:${app.simulate-canary-error:false}}") boolean simulateCanaryError) {
-        this.simulateCanaryError = simulateCanaryError;
-    }
+  /** Constructs the probe controller with optional canary failure simulation. */
+  public CanaryTestController(
+      @Value("${SIMULATE_CANARY_ERROR:${app.simulate-canary-error:false}}")
+          boolean simulateCanaryError) {
+    this.simulateCanaryError = simulateCanaryError;
+  }
 
-    @GetMapping("/test")
-    public ResponseEntity<Map<String, String>> test() {
-        if (simulateCanaryError) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("status", "error", "reason", "simulated canary failure"));
-        }
-        return ResponseEntity.ok(Map.of("status", "ok"));
+  /** Returns HTTP 200 OK by default or HTTP 500 when error simulation is enabled. */
+  @GetMapping("/test")
+  public ResponseEntity<Map<String, String>> test() {
+    if (simulateCanaryError) {
+      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+          .body(Map.of("status", "error", "reason", "simulated canary failure"));
     }
+    return ResponseEntity.ok(Map.of("status", "ok"));
+  }
 }

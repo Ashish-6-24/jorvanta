@@ -1,3 +1,5 @@
+# syntax=docker/dockerfile:1
+
 ARG TEMURIN_JDK_TAG=21-jdk-alpine
 ARG TEMURIN_JDK_DIGEST=sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13
 ARG TEMURIN_JRE_TAG=21-jre-alpine
@@ -16,11 +18,24 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.m2 ./mvnw clean package -DskipTests -B
 
 FROM runtime
+ENV OTEL_SERVICE_NAME=jorvanta \
+    OTEL_RESOURCE_ATTRIBUTES=deployment.environment=dev,service.version=1.0.0 \
+    OTEL_TRACES_EXPORTER=otlp \
+    OTEL_METRICS_EXPORTER=none \
+    OTEL_LOGS_EXPORTER=none \
+    OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 WORKDIR /app
-RUN apk update && apk upgrade --no-cache \
- && addgroup -g 10001 -S devsecops \
- && adduser -u 10001 -S -G devsecops devsecops
+RUN <<'EOF'
+set -eu
+apk upgrade --no-cache
+addgroup -g 10001 -S devsecops
+adduser -u 10001 -S -G devsecops devsecops
+EOF
+# hadolint ignore=DL3020
+ADD --chmod=0644 --checksum=sha256:da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d \
+    https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v2.34.0/opentelemetry-javaagent.jar \
+    /app/opentelemetry-javaagent.jar
 COPY --link --from=compile /app/target/*.jar app.jar
 USER 10001:10001
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-javaagent:/app/opentelemetry-javaagent.jar", "-jar", "app.jar"]
