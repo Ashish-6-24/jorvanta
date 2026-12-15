@@ -32,12 +32,6 @@ variable "aws_region" {
   }
 }
 
-variable "backup_bucket_name" {
-  description = "Override the MySQL backup S3 bucket name. null = jorvanta-mysql-backups-<account-id>-<region>"
-  type        = string
-  default     = null
-}
-
 variable "cluster_name" {
   description = "EKS cluster name (also the VPC name and prefix for IAM roles)"
   type        = string

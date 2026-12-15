@@ -1,8 +1,6 @@
 # Only the SSM SecureString containers are created here ($0/mo Standard tier).
-# Overwrite placeholder values out-of-band via AWS CLI so no real password ever enters Terraform state or Git.
+# Overwrite placeholder values out-of-band via ./scripts/set-secrets.sh so no real secret enters state or Git.
 locals {
-  backup_bucket_name = coalesce(var.backup_bucket_name, "jorvanta-mysql-backups-${data.aws_caller_identity.current.account_id}-${var.aws_region}")
-
   ssm_parameters = {
     ghcr_dockerconfigjson = {
       description = "Read-only GHCR Docker config for Kyverno verification and backend pulls"
@@ -24,11 +22,6 @@ locals {
       name        = "/jorvanta/mysql/root-password"
       value       = "CHANGE_ME_OUT_OF_BAND"
     }
-    slack_webhook = {
-      description = "Alertmanager Slack webhook (overwrite out-of-band via AWS CLI)"
-      name        = "/jorvanta/monitoring/slack-webhook"
-      value       = "CHANGE_ME_OUT_OF_BAND"
-    }
   }
 }
 
@@ -46,49 +39,6 @@ resource "aws_ssm_parameter" "jorvanta" {
   }
 
   tags = local.tags
-}
-
-resource "aws_s3_bucket" "backups" {
-  bucket        = local.backup_bucket_name
-  force_destroy = true
-
-  tags = local.tags
-}
-
-resource "aws_s3_bucket_server_side_encryption_configuration" "backups" {
-  bucket = aws_s3_bucket.backups.id
-
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256" # $0 AWS-managed encryption (avoids $1/mo KMS CMK fee)
-    }
-    bucket_key_enabled = true
-  }
-}
-
-resource "aws_s3_bucket_public_access_block" "backups" {
-  bucket                  = aws_s3_bucket.backups.id
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-resource "aws_s3_bucket_lifecycle_configuration" "backups" {
-  bucket = aws_s3_bucket.backups.id
-
-  rule {
-    id     = "expire-old-dumps"
-    status = "Enabled"
-
-    filter {
-      prefix = "mysql/"
-    }
-
-    expiration {
-      days = 14
-    }
-  }
 }
 
 resource "aws_budgets_budget" "guardrail" {
