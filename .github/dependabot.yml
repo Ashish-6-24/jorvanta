@@ -7,9 +7,12 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      maven-dependencies:
+      maven-minor-patch:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "docker"
     directory: "/backend"
