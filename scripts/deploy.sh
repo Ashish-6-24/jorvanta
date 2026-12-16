@@ -20,7 +20,7 @@ for arg in "$@"; do
   esac
 done
 
-for bin in kubectl helm aws git terraform; do
+for bin in kubectl helm aws git terraform jq; do
   command -v "$bin" >/dev/null || die "Missing required CLI: $bin"
 done
 
@@ -57,13 +57,23 @@ git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1 \
   || warn "Local commits exist that are not pushed yet; Argo CD syncs origin/$BRANCH"
 ok "Remote branch origin/$BRANCH verified"
 
-for param in /jorvanta/mysql/root-password /jorvanta/mysql/app-password /jorvanta/monitoring/grafana-password; do
-  val="$(aws ssm get-parameter --name "$param" --with-decryption --region "$REGION" \
-    --query "Parameter.Value" --output text 2>/dev/null || true)"
-  [ -n "$val" ] && [ "$val" != "CHANGE_ME_OUT_OF_BAND" ] \
-    || die "SSM parameter $param still unset/placeholder. Run: ./scripts/set-secrets.sh --generate"
+for secret in jorvanta/mysql jorvanta/monitoring; do
+  val="$(aws secretsmanager get-secret-value --secret-id "$secret" --region "$REGION" \
+    --query "SecretString" --output text 2>/dev/null || true)"
+  [ -n "$val" ] && [ "$val" != "{}" ] \
+    || die "Secrets Manager secret $secret is missing or empty. Run: ./scripts/set-secrets.sh --generate"
+  case "$secret" in
+    jorvanta/mysql)
+      jq -e '(.root_password // "") != "" and (.app_password // "") != ""' >/dev/null <<<"$val" \
+        || die "$secret is missing root_password or app_password. Run: ./scripts/set-secrets.sh --force"
+      ;;
+    jorvanta/monitoring)
+      jq -e '(.grafana_password // "") != ""' >/dev/null <<<"$val" \
+        || die "$secret is missing grafana_password. Run: ./scripts/set-secrets.sh --force"
+      ;;
+  esac
 done
-ok "SSM SecureString parameters populated"
+ok "Secrets Manager secrets populated"
 
 say "Applying baseline namespaces and Argo CD platform app-of-apps"
 kubectl apply -f gitops/namespaces/namespaces.yml >/dev/null
@@ -73,13 +83,13 @@ ok "Argo CD app-of-apps applied (reconciling Waves -3 through 1)"
 say "Waiting for External Secrets ClusterSecretStore"
 if wait_for external-secrets deploy/external-secrets 600; then
   for _ in $(seq 1 36); do
-    ready="$(kubectl get clustersecretstore aws-ssm-store \
+    ready="$(kubectl get clustersecretstore aws-secrets-manager \
       -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)"
     [ "$ready" = "True" ] && break
     sleep 10
   done
   if [ "${ready:-}" = "True" ]; then
-    ok "ClusterSecretStore aws-ssm-store Ready"
+    ok "ClusterSecretStore aws-secrets-manager Ready"
   else
     warn "ClusterSecretStore not Ready yet: check kubectl -n external-secrets logs deploy/external-secrets"
   fi

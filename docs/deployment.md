@@ -31,7 +31,7 @@ make tf-validate
 
 If starting from a fresh Ubuntu EC2 control host, run [ansible/README.md](../ansible/README.md) (`ansible-playbook -i ansible/inventory.ini ansible/site.yml`) first to install AWS CLI v2, Terraform, `kubectl`, Helm, `gh`, configure AWS, and clone the repository.
 
-`terraform/` provisions a complete multi-AZ AWS EKS `1.36` cluster using `terraform-aws-modules/vpc/aws`, `terraform-aws-modules/eks/aws`, and `terraform-aws-modules/eks-pod-identity/aws`, tuned for short proof runs (`SPOT` nodes, `single_nat_gateway = true`, `$0/mo` SSM Standard, and `$2` budget alert):
+`terraform/` provisions a complete multi-AZ AWS EKS `1.36` cluster using `terraform-aws-modules/vpc/aws`, `terraform-aws-modules/eks/aws`, and `terraform-aws-modules/eks-pod-identity/aws`, tuned for short proof runs (`SPOT` nodes, `single_nat_gateway = true`, Secrets Manager JSON secrets, and `$1` budget alert):
 
 1. Bootstrap remote S3 state once (unique per AWS account, generates `terraform/backend.hcl`):
    ```bash
@@ -39,11 +39,11 @@ If starting from a fresh Ubuntu EC2 control host, run [ansible/README.md](../ans
    terraform -chdir=terraform/bootstrap apply
    terraform -chdir=terraform/bootstrap output -raw backend_hcl > terraform/backend.hcl
    ```
-2. Set `admin_cidr` (`<YOUR_PUBLIC_IP>/32`) and optional `alert_email` in [terraform/terraform.tfvars](../terraform/terraform.tfvars), then provision VPC, EKS, Managed Spot Node Group, Pod Identity associations (`ebs-csi`, `external-secrets`), `gp3` default `StorageClass`, Argo CD, and SSM parameters:
+2. Set `admin_cidr` (`<YOUR_PUBLIC_IP>/32`) and optional `alert_email` in [terraform/terraform.tfvars](../terraform/terraform.tfvars), then provision VPC, EKS, Managed Spot Node Group, Pod Identity associations (`ebs-csi`, `external-secrets`), `gp3` default `StorageClass`, Argo CD, and Secrets Manager JSON secrets:
    ```bash
    ./scripts/deploy.sh --infra
    ```
-3. Populate the `/jorvanta/*` SSM SecureString parameters out of band, configure placeholders (owner, AWS region, optional domain/email), commit & push, and reconcile Argo CD + Jorvanta:
+3. Populate the `jorvanta/mysql` and `jorvanta/monitoring` Secrets Manager JSON secrets out of band, configure placeholders (owner, AWS region, optional domain/email), commit & push, and reconcile Argo CD + Jorvanta:
    ```bash
    ./scripts/set-secrets.sh --generate
    ./scripts/configure.sh --repo OWNER/jorvanta --dockerhub <DOCKERHUB_USER> --region <AWS_REGION>
@@ -59,7 +59,7 @@ If starting from a fresh Ubuntu EC2 control host, run [ansible/README.md](../ans
    # or ./scripts/destroy.sh --bootstrap  # also deletes empty state bucket
    ```
 
-Ollama model downloads use a one-shot Job with HTTPS egress; the long-running Ollama Deployment is limited to cluster DNS and has no external egress. For a later model change, first scale Ollama replicas to `0` so the Job and running server do not write concurrently to the same `ReadWriteOnce` PVC.
+Ollama model downloads run in an initContainer with HTTPS egress; the long-running Ollama server shares the pod network policy. For a later model change, delete the Ollama pod so the initContainer re-pulls the model.
 
 ### Monitoring and admission
 
@@ -68,4 +68,4 @@ Argo CD installs `kube-prometheus-stack` (`Wave 0`, Alertmanager disabled) after
 Application container images are pinned by digest, including the backend image generated from its build. Kyverno CEL policies in `k8s/policies/` enforce non-root workloads, resource requests/memory limits, and `@sha256:` digest references. Pushes to `main` run all validation gates in `devsecops.yml`, build and push `sha-<7>` to Docker Hub (`docker_push.yml`), and commit the updated tag and digest directly to [values-eks.yaml](../helm/jorvanta/values-eks.yaml) and [backend_rollout.yml](../k8s/app/backend_rollout.yml) via `bump.yml` (`[skip ci]`).
 ### Rotate MySQL credentials
 
-ESO refreshes the Kubernetes Secret periodically, but environment variables in running pods do not update and MySQL initialization scripts do not overwrite existing accounts inside initialized volumes. Update the DB user password directly in MySQL, update `/jorvanta/mysql/app-password` in SSM (`./scripts/set-secrets.sh --force`), wait for `ExternalSecret/mysql-credentials` to show `Ready`, then restart the `backend` Rollout (`kubectl -n jorvanta rollout restart rollout/backend`).
+ESO refreshes the Kubernetes Secret periodically, but environment variables in running pods do not update and MySQL initialization scripts do not overwrite existing accounts inside initialized volumes. Update the DB user password directly in MySQL, update the `app_password` field in `jorvanta/mysql` in Secrets Manager (`./scripts/set-secrets.sh --force`), wait for `ExternalSecret/mysql-credentials` to show `Ready`, then restart the `backend` Rollout (`kubectl -n jorvanta rollout restart rollout/backend`).

@@ -19,7 +19,7 @@ module "ebs_csi_pod_identity" {
   tags = local.tags
 }
 
-# External Secrets Operator: reads ONLY SSM parameters under /jorvanta/* ($0/mo Standard tier)
+# External Secrets Operator: reads ONLY the two Jorvanta Secrets Manager secrets via EKS Pod Identity.
 module "external_secrets_pod_identity" {
   source  = "terraform-aws-modules/eks-pod-identity/aws"
   version = "~> 2.0"
@@ -27,10 +27,11 @@ module "external_secrets_pod_identity" {
   name                           = "${local.name}-external-secrets"
   attach_external_secrets_policy = true
 
-  external_secrets_create_permission    = false
-  external_secrets_secrets_manager_arns = []
-  external_secrets_ssm_parameter_arns = [
-    "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/jorvanta/*",
+  external_secrets_create_permission  = false
+  external_secrets_ssm_parameter_arns = []
+  external_secrets_secrets_manager_arns = [
+    aws_secretsmanager_secret.mysql.arn,
+    aws_secretsmanager_secret.monitoring.arn,
   ]
 
   associations = {

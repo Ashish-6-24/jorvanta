@@ -13,7 +13,7 @@ gitops/
 ├── namespaces/                # PSA labels (restricted on jorvanta, privileged on monitoring)
 ├── gateway/                   # EnvoyProxy AWS NLB config + GatewayClass (envoy-gateway)
 ├── cert-manager/              # Let's Encrypt staging + prod ClusterIssuers (Gateway API HTTP-01)
-├── external-secrets/          # AWS SSM Parameter Store ClusterSecretStore + all ExternalSecrets
+├── external-secrets/          # AWS Secrets Manager ClusterSecretStore + all ExternalSecrets
 └── observability/             # Prometheus/Grafana, Loki, Tempo, Grafana Alloy, OTel Collector + rules
 ```
 
@@ -28,13 +28,13 @@ gitops/
 ## Quick Usage
 
 ```bash
-# 1. Populate SSM secrets & configure repo/region/domain/email
+# 1. Populate Secrets Manager secrets & configure repo/region/domain/email
 ./scripts/set-secrets.sh --generate
 ./scripts/configure.sh --repo OWNER/jorvanta --dockerhub <DOCKERHUB_USER> --region <AWS_REGION>
 
 # 2. Validate preflight & apply Argo CD app-of-apps
 ./scripts/deploy.sh
 
-# 3. Open Grafana (admin / value from /jorvanta/monitoring/grafana-password)
+# 3. Open Grafana (admin / grafana_password from jorvanta/monitoring)
 kubectl -n monitoring port-forward svc/observability-grafana 3000:80
 ```

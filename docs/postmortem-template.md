@@ -36,7 +36,7 @@
 
 ## 5. What Went Well / What Could Be Improved
 
-- **Worked well:** (e.g., automated canary abort, read-only rootfs, SSM Secret isolation)
+- **Worked well:** (e.g., automated canary abort, read-only rootfs, Secrets Manager isolation)
 - **Friction / Gaps:** (e.g., missing runbook step, alert noise, probe timeout too tight)
 
 ## 6. Corrective Action Items

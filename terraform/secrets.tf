@@ -1,41 +1,17 @@
-# Only the SSM SecureString containers are created here ($0/mo Standard tier).
-# Overwrite placeholder values out-of-band via ./scripts/set-secrets.sh so no real secret enters state or Git.
-locals {
-  ssm_parameters = {
-    grafana_password = {
-      description = "Grafana admin password (overwrite out-of-band via AWS CLI)"
-      name        = "/jorvanta/monitoring/grafana-password"
-      value       = "CHANGE_ME_OUT_OF_BAND"
-    }
-    mysql_app_password = {
-      description = "MySQL application password (overwrite out-of-band via AWS CLI)"
-      name        = "/jorvanta/mysql/app-password"
-      value       = "CHANGE_ME_OUT_OF_BAND"
-    }
-    mysql_root_password = {
-      description = "MySQL root password (overwrite out-of-band via AWS CLI)"
-      name        = "/jorvanta/mysql/root-password"
-      value       = "CHANGE_ME_OUT_OF_BAND"
-    }
-  }
+# Secrets Manager containers only. Values are written out-of-band by ./scripts/set-secrets.sh
+# so no real secret enters Terraform state or Git. $0.40/secret/month prorated.
+resource "aws_secretsmanager_secret" "mysql" {
+  name                    = "jorvanta/mysql"
+  description             = "Jorvanta MySQL credentials (JSON: root_password, app_password)"
+  recovery_window_in_days = 0
+  tags                    = local.tags
 }
-
-resource "aws_ssm_parameter" "jorvanta" {
-  for_each = local.ssm_parameters
-
-  name        = each.value.name
-  description = each.value.description
-  type        = "SecureString"
-  tier        = "Standard"
-  value       = each.value.value
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-
-  tags = local.tags
+resource "aws_secretsmanager_secret" "monitoring" {
+  name                    = "jorvanta/monitoring"
+  description             = "Jorvanta Grafana admin password (JSON: grafana_password)"
+  recovery_window_in_days = 0
+  tags                    = local.tags
 }
-
 resource "aws_budgets_budget" "guardrail" {
   count = var.alert_email != "" ? 1 : 0
 

@@ -98,7 +98,7 @@ Putting keys in a file is the easy way, not the safe way. Two better options:
   Paste the output into `group_vars/jorvanta.yml`, then run with
   `--ask-vault-pass`.
 
-Either way the account needs EKS, VPC, IAM, S3, and SSM Parameter Store permissions.
+Either way the account needs EKS, VPC, IAM, S3, and Secrets Manager permissions.
 
 ## If something breaks
 
