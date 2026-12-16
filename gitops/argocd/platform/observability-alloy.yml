@@ -16,8 +16,8 @@ spec:
         releaseName: alloy
         valueFiles:
           - $values/gitops/observability/alloy-values.yml
-    - repoURL: https://github.com/__GH_OWNER__/jorvanta.git
-      targetRevision: main
+    - repoURL: https://github.com/Ashish-6-24/jorvanta.git
+      targetRevision: proof/eks-us-east-1
       ref: values
   destination:
     server: https://kubernetes.default.svc

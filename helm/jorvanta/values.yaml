@@ -8,7 +8,7 @@ imagePullSecrets: []
 backend:
   replicas: 2
   image:
-    repository: __DOCKERHUB_USER__/jorvanta-backend
+    repository: ashish0624/jorvanta-backend
     # Updated automatically by .github/workflows/bump.yml in values-eks.yaml.
     tag: "__BACKEND_IMAGE_TAG__"
     digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
@@ -58,18 +58,18 @@ ollama:
   storageClass: ""
   resources:
     cpu: 500m
-    memory: 4Gi
-  # job: separate one-shot Job with HTTPS egress (EKS); initContainer: inside Deployment (kind)
-  modelPullMode: job
+    memory: 2Gi
+  # initContainer: single pod, safe for the RWO PVC; job: separate one-shot Job.
+  modelPullMode: initContainer
   modelPullMemory: 2Gi
 
 gateway:
   enabled: true
   name: jorvanta-gateway
   # Empty hostname = HTTP only on the NLB address; set domain + tls.enabled=true for HTTPS.
-  hostname: __DOMAIN__
+  hostname: ""
   tls:
-    enabled: true
+    enabled: false
     clusterIssuer: letsencrypt-prod
 
 observability:

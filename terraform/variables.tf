@@ -90,7 +90,7 @@ variable "node_disk_size" {
 }
 
 variable "node_instance_types" {
-  description = "Worker node instance types (app + MySQL + Ollama + observability fit cleanly on 2x t3a.large)"
+  description = "Worker node instance types (app + MySQL + Ollama + observability fit cleanly on 3x t3a.large)"
   type        = list(string)
   default     = ["t3a.large", "t3.large"]
 }

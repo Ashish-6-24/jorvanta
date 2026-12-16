@@ -9,8 +9,8 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/__GH_OWNER__/jorvanta.git
-    targetRevision: main
+    repoURL: https://github.com/Ashish-6-24/jorvanta.git
+    targetRevision: proof/eks-us-east-1
     path: helm/jorvanta
     helm:
       releaseName: jorvanta
@@ -27,6 +27,18 @@ spec:
       namespace: jorvanta
       jqPathExpressions:
         - .spec.rules[].backendRefs[].weight
+    - group: ""
+      kind: Service
+      name: backend-stable
+      namespace: jorvanta
+      jsonPointers:
+        - /spec/selector
+    - group: ""
+      kind: Service
+      name: backend-canary
+      namespace: jorvanta
+      jsonPointers:
+        - /spec/selector
   syncPolicy:
     automated:
       prune: true
@@ -34,6 +46,7 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - SkipDryRunOnMissingResource=true
+      - RespectIgnoreDifferences=true
     retry:
       limit: 10
       backoff:

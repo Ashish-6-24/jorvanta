@@ -9,8 +9,8 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/__GH_OWNER__/jorvanta.git
-    targetRevision: main
+    repoURL: https://github.com/Ashish-6-24/jorvanta.git
+    targetRevision: proof/eks-us-east-1
     path: gitops/argocd/platform
   destination:
     server: https://kubernetes.default.svc

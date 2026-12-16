@@ -7,7 +7,7 @@ variable "REGISTRY" {
 }
 
 variable "IMAGE_NAME" {
-  default = "__DOCKERHUB_USER__/jorvanta-backend"
+  default = "ashish0624/jorvanta-backend"
 }
 
 variable "SOURCE_URL" {

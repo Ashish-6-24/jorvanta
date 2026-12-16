@@ -45,8 +45,8 @@ kubectl -n argocd get deploy argocd-server >/dev/null 2>&1 \
   || die "Argo CD not found in namespace argocd (ensure terraform apply completed with enable_argocd=true)"
 ok "Argo CD server reachable"
 
-if grep -q "__GH_OWNER__\|__AWS_REGION__\|__DOCKERHUB_USER__" gitops/argocd/platform.yml gitops/argocd/platform/*.yml gitops/external-secrets/secret-store.yml helm/jorvanta/values.yaml; then
-  die "Unconfigured placeholders found (__GH_OWNER__, __AWS_REGION__, or __DOCKERHUB_USER__). Run ./scripts/configure.sh first."
+if grep -q "__GH_OWNER__\|__AWS_REGION__\|__DOCKERHUB_USER__\|__DOMAIN__\|__EMAIL__" gitops/argocd/platform.yml gitops/argocd/platform/*.yml gitops/external-secrets/secret-store.yml gitops/cert-manager/cluster-issuer.yml helm/jorvanta/values.yaml; then
+  die "Unconfigured placeholders found (__GH_OWNER__, __AWS_REGION__, __DOCKERHUB_USER__, __DOMAIN__, or __EMAIL__). Run ./scripts/configure.sh and patch remaining values."
 fi
 ok "No critical placeholders left in GitOps manifests"
 
