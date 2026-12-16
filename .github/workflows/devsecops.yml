@@ -75,5 +75,4 @@ jobs:
       tag: ${{ needs.docker-push.outputs.tag }}
       digest: ${{ needs.docker-push.outputs.digest }}
     secrets:
-      GITOPS_PAT: ${{ secrets.GITOPS_PAT }}
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}

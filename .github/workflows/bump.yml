@@ -22,8 +22,6 @@ on:
         type: string
         default: k8s/app/backend_rollout.yml
     secrets:
-      GITOPS_PAT:
-        required: false
       DOCKERHUB_USERNAME:
         required: false
 
@@ -92,7 +90,7 @@ jobs:
           VALUES_FILE: ${{ inputs.values_file }}
           RAW_FILE: ${{ inputs.raw_file }}
           BRANCH: ${{ github.ref_name }}
-          PUSH_TOKEN: ${{ secrets.GITOPS_PAT || secrets.GITHUB_TOKEN }}
+          PUSH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if git diff --quiet -- "$VALUES_FILE" "$RAW_FILE"; then
