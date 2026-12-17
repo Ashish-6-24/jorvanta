@@ -16,6 +16,11 @@ resource "helm_release" "argocd" {
   values = [
     yamlencode({
       configs = {
+        # Default admin / admin login for the demo cluster (bcrypt hash of "admin").
+        secret = {
+          argocdServerAdminPassword      = "$2a$10$REDACTED_PASSWORD_HASH"
+          argocdServerAdminPasswordMtime = "2026-12-17T00:00:00Z"
+        }
         params = {
           # plain HTTP behind kubectl port-forward
           "server.insecure" = true
