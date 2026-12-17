@@ -3,6 +3,7 @@
 hostUsers: false
 
 backend:
+  simulateCanaryError: true
   image:
     repository: ashish0624/jorvanta-backend # managed by bump.yml (repository)
     tag: "sha-81bad2f" # managed by bump.yml (tag)
