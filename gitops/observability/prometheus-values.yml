@@ -91,6 +91,10 @@ grafana:
     existingSecret: jorvanta-monitoring-secret
     userKey: admin-user
     passwordKey: grafana_password
+  # Persist Grafana's database so imported dashboards survive pod restarts.
+  persistence:
+    enabled: true
+    size: 2Gi
   resources:
     requests:
       cpu: 100m
