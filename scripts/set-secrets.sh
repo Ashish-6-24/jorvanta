@@ -18,10 +18,9 @@ for arg in "$@"; do
     *)          die "Unknown option: $arg" ;;
   esac
 done
-for bin in aws jq; do
+for bin in aws jq openssl; do
   command -v "$bin" >/dev/null || die "Missing required CLI: $bin"
 done
-[ "$GENERATE" -eq 0 ] || command -v openssl >/dev/null || die "Missing required CLI for --generate: openssl"
 REGION="$(get_region)"
 PLACEHOLDER="CHANGE_ME_OUT_OF_BAND"
 get_secret_json() {
@@ -54,7 +53,8 @@ ask_secret() {
 put_mysql_secret() {
   local json
   json="$(jq -n --arg root "$MYSQL_ROOT_PASSWORD" --arg app "$MYSQL_APP_PASSWORD" \
-    '{root_password: $root, app_password: $app}')"
+    --arg tls "$MYSQL_TLS_TRUSTSTORE_PASSWORD" \
+    '{root_password: $root, app_password: $app, tls_truststore_password: $tls}')"
   aws secretsmanager put-secret-value --secret-id "jorvanta/mysql" --region "$REGION" \
     --secret-string "$json" >/dev/null
 }
@@ -66,10 +66,11 @@ put_monitoring_secret() {
 }
 set_mysql_secret() {
   say "MySQL credentials (jorvanta/mysql)"
-  if secret_is_set "jorvanta/mysql" root_password app_password && [ "$FORCE" -eq 0 ]; then
+  if secret_is_set "jorvanta/mysql" root_password app_password tls_truststore_password && [ "$FORCE" -eq 0 ]; then
     ok "Already populated (pass --force to overwrite)"
     return 0
   fi
+  printf -v MYSQL_TLS_TRUSTSTORE_PASSWORD "%s" "$(openssl rand -hex 16)"
   if [ "$GENERATE" -eq 1 ]; then
     printf -v MYSQL_ROOT_PASSWORD "%s" "$(openssl rand -hex 24)"
     printf -v MYSQL_APP_PASSWORD "%s" "$(openssl rand -hex 24)"

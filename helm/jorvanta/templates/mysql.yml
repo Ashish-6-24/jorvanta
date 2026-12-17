@@ -36,6 +36,12 @@ spec:
       containers:
         - name: mysql
           image: {{ .Values.mysql.image | quote }} # Pin tested MySQL digest.
+          args:
+            - --ssl-ca=/etc/mysql-tls/ca.crt
+            - --ssl-cert=/etc/mysql-tls/tls.crt
+            - --ssl-key=/etc/mysql-tls/tls.key
+            - --require-secure-transport=ON
+            - --tls-version=TLSv1.2,TLSv1.3
           ports:
             - name: mysql
               containerPort: 3306
@@ -63,19 +69,19 @@ spec:
               memory: {{ .Values.mysql.resources.memory }} # Match request to avoid node-wide OOM risk; no CPU limit.
           startupProbe: # Allow MySQL time to initialize its persistent data directory.
             exec:
-              command: ["mysqladmin", "ping", "--host=127.0.0.1", "--silent"]
+              command: ["mysqladmin", "ping", "--host=127.0.0.1", "--ssl-mode=REQUIRED", "--silent"]
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 30
           readinessProbe: # Route clients only while MySQL accepts connections.
             exec:
-              command: ["mysqladmin", "ping", "--host=127.0.0.1", "--silent"]
+              command: ["mysqladmin", "ping", "--host=127.0.0.1", "--ssl-mode=REQUIRED", "--silent"]
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
           livenessProbe: # Restart MySQL only if local health checks stop responding.
             exec:
-              command: ["mysqladmin", "ping", "--host=127.0.0.1", "--silent"]
+              command: ["mysqladmin", "ping", "--host=127.0.0.1", "--ssl-mode=REQUIRED", "--silent"]
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 3
@@ -94,6 +100,9 @@ spec:
               mountPath: /var/run/mysqld
             - name: tmp
               mountPath: /tmp
+            - name: mysql-tls
+              mountPath: /etc/mysql-tls
+              readOnly: true
       volumes:
         - name: mysql-run
           emptyDir:
@@ -101,6 +110,10 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 128Mi
+        - name: mysql-tls
+          secret:
+            secretName: mysql-server-tls
+            defaultMode: 0440
   persistentVolumeClaimRetentionPolicy:
     whenDeleted: Retain
     whenScaled: Retain

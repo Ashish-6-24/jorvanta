@@ -97,6 +97,44 @@ spec:
         seccompProfile:
           type: RuntimeDefault # Apply the runtime's default syscall filter.
       initContainers:
+        - name: mysql-tls-truststore
+          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}{{ if .Values.backend.image.digest }}@{{ .Values.backend.image.digest }}{{ end }}"
+          command:
+            - sh
+            - -c
+            - |
+              rm -f /etc/mysql-tls/truststore.p12
+              exec keytool -importcert -noprompt -alias mysql-ca \
+                -file /etc/mysql-ca/ca.crt \
+                -keystore /etc/mysql-tls/truststore.p12 \
+                -storetype PKCS12 -storepass:env MYSQL_TLS_TRUSTSTORE_PASSWORD
+          env:
+            - name: MYSQL_TLS_TRUSTSTORE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-credentials
+                  key: tls-truststore-password
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: mysql-tls
+              mountPath: /etc/mysql-tls
+            - name: mysql-ca
+              mountPath: /etc/mysql-ca
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
         - name: wait-for-mysql
           image: {{ .Values.backend.initImage | quote }} # Pin digest so startup init matches Kyverno digest policy.
           command:
@@ -169,6 +207,13 @@ spec:
                 secretKeyRef:
                   name: mysql-credentials
                   key: app-password
+            - name: MYSQL_TLS_TRUSTSTORE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-credentials
+                  key: tls-truststore-password
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:mysql://mysql:3306/{{ .Values.mysql.database }}?sslMode=VERIFY_CA&trustCertificateKeyStoreUrl=file:/etc/mysql-tls/truststore.p12&trustCertificateKeyStoreType=PKCS12&trustCertificateKeyStorePassword=$(MYSQL_TLS_TRUSTSTORE_PASSWORD)&allowPublicKeyRetrieval=false"
           resources:
             requests:
               cpu: {{ .Values.backend.resources.cpu }} # Reserve CPU while allowing bursts on idle capacity.
@@ -210,7 +255,20 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: mysql-tls
+              mountPath: /etc/mysql-tls
+              readOnly: true
       volumes:
         - name: tmp
           emptyDir:
             sizeLimit: 128Mi
+        - name: mysql-tls
+          emptyDir:
+            sizeLimit: 8Mi
+        - name: mysql-ca
+          secret:
+            secretName: mysql-server-tls
+            defaultMode: 0444
+            items:
+              - key: ca.crt
+                path: ca.crt

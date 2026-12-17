@@ -7,7 +7,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "0"
 spec:
-  project: default
+  project: jorvanta
   source:
     repoURL: https://github.com/Ashish-6-24/jorvanta.git
     targetRevision: proof/eks-us-east-1

@@ -20,7 +20,7 @@ for arg in "$@"; do
   esac
 done
 
-for bin in kubectl helm aws git terraform jq; do
+for bin in kubectl helm aws git terraform jq curl; do
   command -v "$bin" >/dev/null || die "Missing required CLI: $bin"
 done
 
@@ -35,6 +35,12 @@ REGION="$(get_region)"
 CLUSTER="${CLUSTER:-$(terraform -chdir=terraform output -raw cluster_name 2>/dev/null || tfvar cluster_name jorvanta-eks)}"
 
 say "Preflight checks ($CLUSTER in $REGION)"
+CURRENT_IP="$(curl -fsS https://checkip.amazonaws.com | tr -d "[:space:]")"
+ADMIN_CIDR="$(tfvar admin_cidr)"
+if [[ "$ADMIN_CIDR" == */32 && "$CURRENT_IP/32" != "$ADMIN_CIDR" ]]; then
+  die "admin_cidr=$ADMIN_CIDR does not match current public IP $CURRENT_IP/32; update terraform/terraform.tfvars and apply before deploying."
+fi
+ok "EKS API CIDR matches current public IP ($ADMIN_CIDR)"
 aws eks update-kubeconfig --name "$CLUSTER" --region "$REGION" >/dev/null
 ok "kubeconfig updated -> $(kubectl config current-context)"
 
@@ -64,8 +70,8 @@ for secret in jorvanta/mysql jorvanta/monitoring; do
     || die "Secrets Manager secret $secret is missing or empty. Run: ./scripts/set-secrets.sh --generate"
   case "$secret" in
     jorvanta/mysql)
-      jq -e '(.root_password // "") != "" and (.app_password // "") != ""' >/dev/null <<<"$val" \
-        || die "$secret is missing root_password or app_password. Run: ./scripts/set-secrets.sh --force"
+      jq -e '(.root_password // "") != "" and (.app_password // "") != "" and (.tls_truststore_password // "") != ""' >/dev/null <<<"$val" \
+        || die "$secret is missing root_password, app_password, or tls_truststore_password. Run: ./scripts/set-secrets.sh --force"
       ;;
     jorvanta/monitoring)
       jq -e '(.grafana_password // "") != ""' >/dev/null <<<"$val" \

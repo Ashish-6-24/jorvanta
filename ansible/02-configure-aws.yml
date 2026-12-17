@@ -1,5 +1,5 @@
 ---
-# Sets the AWS region, saves your keys, and adds a `k` shortcut to the shell.
+# Sets the AWS region, checks the EC2 instance profile, and adds a `k` shortcut to the shell.
 #
 #   ansible-playbook -i inventory.ini 02-configure-aws.yml
 
@@ -27,27 +27,12 @@
         group: "{{ login_user }}"
         mode: "0600"
 
-    # Skipped when aws_access_key is empty, which is what you want if the
-    # instance has an IAM role attached.
-    - name: Save the AWS keys
-      ansible.builtin.copy:
-        content: |
-          [default]
-          aws_access_key_id = {{ aws_access_key }}
-          aws_secret_access_key = {{ aws_secret_key }}
-        dest: "/home/{{ login_user }}/.aws/credentials"
-        owner: "{{ login_user }}"
-        group: "{{ login_user }}"
-        mode: "0600"
-      no_log: true
-      when: aws_access_key | length > 0
-
-    - name: Say so when no keys were given
-      ansible.builtin.debug:
-        msg: >-
-          No aws_access_key set, so no credentials file was written.
-          The instance needs an IAM role attached, or run `aws configure` yourself.
-      when: aws_access_key | length == 0
+    - name: Check the EC2 instance profile
+      ansible.builtin.command:
+        cmd: aws sts get-caller-identity --output json
+      become: true
+      become_user: "{{ login_user }}"
+      changed_when: false
 
     - name: Add the region and a `k` shortcut to the shell
       ansible.builtin.copy:

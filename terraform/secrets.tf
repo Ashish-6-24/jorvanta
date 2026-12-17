@@ -2,7 +2,7 @@
 # so no real secret enters Terraform state or Git. $0.40/secret/month prorated.
 resource "aws_secretsmanager_secret" "mysql" {
   name                    = "jorvanta/mysql"
-  description             = "Jorvanta MySQL credentials (JSON: root_password, app_password)"
+  description             = "Jorvanta MySQL credentials (JSON: root_password, app_password, tls_truststore_password)"
   recovery_window_in_days = 0
   tags                    = local.tags
 }

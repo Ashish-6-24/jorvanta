@@ -20,6 +20,19 @@ resource "helm_release" "argocd" {
           # plain HTTP behind kubectl port-forward
           "server.insecure" = true
         }
+        repositories = {
+          jorvanta = {
+            url  = "https://github.com/Ashish-6-24/jorvanta.git"
+            type = "git"
+            name = "jorvanta"
+          }
+          envoyproxy-oci = {
+            url       = "docker.io/envoyproxy"
+            type      = "helm"
+            name      = "envoyproxy-oci"
+            enableOCI = "true"
+          }
+        }
         cm = {
           "resource.customizations.health.argoproj.io_Application" = <<-EOT
             hs = {}

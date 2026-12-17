@@ -63,4 +63,4 @@
         msg: >-
           {{ 'Logged in to AWS as ' ~ (aws_identity.stdout | from_json).Arn
              if aws_identity.rc == 0
-             else 'AWS credentials do not work yet. Attach an IAM role, or set aws_access_key in group_vars/jorvanta.yml and re-run 02-configure-aws.yml.' }}
+             else 'AWS credentials do not work yet. Attach an instance profile or configure IAM Identity Center (SSO); static keys are not supported.' }}

@@ -36,11 +36,9 @@ control EC2 machine never needs it.
 my-ec2 ansible_host=1.2.3.4 ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/ansible-key.pem
 ```
 
-**2. Edit `group_vars/jorvanta.yml`** — your AWS keys (optional with an IAM role) and fork URL:
+**2. Edit `group_vars/jorvanta.yml`** — your fork URL. AWS credentials come from the EC2 instance profile or IAM Identity Center (SSO):
 
 ```yaml
-aws_access_key: "AKIA..."
-aws_secret_key: "wJalr..."
 repo_url: https://github.com/YOUR-USERNAME/jorvanta.git
 ```
 
@@ -64,7 +62,7 @@ cd jorvanta && cat docs/deployment.md
 This is the reason for four files instead of one. Each is independent.
 
 ```bash
-# changed your AWS keys? just redo that part
+# changed the instance profile or region? just redo that part
 ansible-playbook -i inventory.ini 02-configure-aws.yml
 
 # is the machine still healthy?
@@ -84,21 +82,15 @@ calls `aws sts get-caller-identity` to prove AWS really accepts your
 credentials. Better to find that out here than twenty minutes into a
 `terraform apply`.
 
-## About those AWS keys
+## About AWS credentials
 
-Putting keys in a file is the easy way, not the safe way. Two better options:
+This repository does not write static AWS access keys. Use one of:
 
-- **Attach an IAM role to the EC2 instance.** Leave `aws_access_key` empty and
-  `02-configure-aws.yml` skips the credentials file — the AWS CLI finds the role
-  by itself. Nothing to leak, nothing to rotate.
-- **Encrypt them:**
-  ```bash
-  ansible-vault encrypt_string 'AKIA...' --name aws_access_key
-  ```
-  Paste the output into `group_vars/jorvanta.yml`, then run with
-  `--ask-vault-pass`.
+- **Attach an instance profile to the EC2 instance.** `02-configure-aws.yml` verifies
+  `aws sts get-caller-identity`; the AWS CLI discovers the role automatically.
+- **Configure IAM Identity Center (SSO)** on the instance and run `aws sso login`.
 
-Either way the account needs EKS, VPC, IAM, S3, and Secrets Manager permissions.
+The account needs EKS, VPC, IAM, S3, and Secrets Manager permissions.
 
 ## If something breaks
 

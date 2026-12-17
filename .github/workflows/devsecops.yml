@@ -58,6 +58,7 @@ jobs:
     uses: ./.github/workflows/docker_push.yml
     permissions:
       contents: read
+      id-token: write
     with:
       platforms: ${{ inputs.platforms || 'linux/amd64' }}
     secrets:

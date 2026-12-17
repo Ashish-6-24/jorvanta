@@ -7,13 +7,14 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 spec:
-  project: default
+  project: jorvanta
   source:
     repoURL: https://github.com/Ashish-6-24/jorvanta.git
     targetRevision: proof/eks-us-east-1
     path: gitops/namespaces
   destination:
     server: https://kubernetes.default.svc
+    namespace: default
   syncPolicy:
     automated:
       prune: true
