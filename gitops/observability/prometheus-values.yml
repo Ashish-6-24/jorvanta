@@ -10,6 +10,14 @@ prometheus:
     probeSelectorNilUsesHelmValues: false
     scrapeConfigSelectorNilUsesHelmValues: false
     retention: 2d
+    # Persist TSDB on a local-path PVC so metrics survive pod/node restarts.
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 2Gi
     scrapeInterval: 15s
     evaluationInterval: 15s
     # k8s-podspec-pro defaults supported by kube-prometheus-stack

@@ -36,7 +36,8 @@ tempo:
       memory: 256Mi
 
 persistence:
-  enabled: false
+  enabled: true
+  size: 5Gi
 
 serviceMonitor:
   enabled: true

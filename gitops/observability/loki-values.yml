@@ -1,4 +1,4 @@
-# Loki log storage in SingleBinary mode with emptyDir .
+# Loki log storage in SingleBinary mode with a persistent local-path volume.
 # Chart: grafana-community/loki
 fullnameOverride: loki
 
@@ -32,7 +32,8 @@ singleBinary:
   hostUsers: false
   terminationGracePeriodSeconds: 600
   persistence:
-    enabled: false
+    enabled: true
+    size: 5Gi
   resources:
     requests:
       cpu: 50m
