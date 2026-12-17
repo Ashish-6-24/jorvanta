@@ -17,7 +17,7 @@ spec:
         valueFiles:
           - $values/gitops/observability/otel-collector-values.yml
     - repoURL: https://github.com/Ashish-6-24/jorvanta.git
-      targetRevision: proof/eks-us-east-1
+      targetRevision: main
       ref: values
   destination:
     server: https://kubernetes.default.svc

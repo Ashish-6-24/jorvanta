@@ -10,7 +10,7 @@ spec:
   project: jorvanta
   source:
     repoURL: https://github.com/Ashish-6-24/jorvanta.git
-    targetRevision: proof/eks-us-east-1
+    targetRevision: main
     path: helm/jorvanta
     helm:
       releaseName: jorvanta

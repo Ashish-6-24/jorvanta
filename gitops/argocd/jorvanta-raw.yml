@@ -10,11 +10,11 @@ spec:
   project: default
   sources:
     - repoURL: https://github.com/Ashish-6-24/jorvanta.git
-      targetRevision: proof/eks-us-east-1
+      targetRevision: main
       path: k8s/app
     # Switch between k8s/gateway-http (no domain) and k8s/gateway-https (with __DOMAIN__ + TLS).
     - repoURL: https://github.com/Ashish-6-24/jorvanta.git
-      targetRevision: proof/eks-us-east-1
+      targetRevision: main
       path: k8s/gateway-https
   destination:
     server: https://kubernetes.default.svc
