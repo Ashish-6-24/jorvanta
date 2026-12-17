@@ -6,9 +6,10 @@ ok()   { printf "\033[1;32m  OK: %s\033[0m\n" "$*"; }
 warn() { printf "\033[1;33m  WARN: %s\033[0m\n" "$*"; }
 die()  { printf "\033[1;31m  ERROR: %s\033[0m\n" "$*" >&2; exit 1; }
 
-# tfvar <name> [fallback]: read a scalar assignment from terraform/terraform.tfvars.
+# tfvar <name> [fallback]: read TF_VAR_<name> or a scalar from terraform/terraform.tfvars.
 tfvar() {
-  local v
+  local env="TF_VAR_$1" v
+  if [ -n "${!env:-}" ]; then echo "${!env}"; return; fi
   v="$(grep -E "^[[:space:]]*$1[[:space:]]*=" "$ROOT/terraform/terraform.tfvars" 2>/dev/null \
         | head -1 | sed -E "s/^[^=]*=[[:space:]]*\"?([^\"#]*)\"?.*/\1/" | tr -d "[:space:]")"
   echo "${v:-${2:-}}"

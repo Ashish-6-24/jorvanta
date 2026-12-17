@@ -16,13 +16,10 @@ resource "helm_release" "argocd" {
   values = [
     yamlencode({
       configs = {
-        # Default admin / admin login for the demo cluster (bcrypt hash of "admin").
-        secret = {
-          argocdServerAdminPassword      = "$2a$10$REDACTED_PASSWORD_HASH"
-          argocdServerAdminPasswordMtime = "2026-12-17T00:00:00Z"
-        }
+        # No static Argo CD admin password: the chart generates a random one on
+        # first install, stored in secret argocd/argocd-initial-admin-secret.
         params = {
-          # plain HTTP behind kubectl port-forward
+          # plain HTTP behind kubectl port-forward; service stays ClusterIP
           "server.insecure" = true
         }
         repositories = {

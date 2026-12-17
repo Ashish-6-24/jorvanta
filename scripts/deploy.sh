@@ -37,8 +37,9 @@ CLUSTER="${CLUSTER:-$(terraform -chdir=terraform output -raw cluster_name 2>/dev
 say "Preflight checks ($CLUSTER in $REGION)"
 CURRENT_IP="$(curl -fsS https://checkip.amazonaws.com | tr -d "[:space:]")"
 ADMIN_CIDR="$(tfvar admin_cidr)"
+[ -n "$ADMIN_CIDR" ] || die "admin_cidr not set: add it to terraform/terraform.tfvars (copy terraform.tfvars.example) or export TF_VAR_admin_cidr"
 if [[ "$ADMIN_CIDR" == */32 && "$CURRENT_IP/32" != "$ADMIN_CIDR" ]]; then
-  die "admin_cidr=$ADMIN_CIDR does not match current public IP $CURRENT_IP/32; update terraform/terraform.tfvars and apply before deploying."
+  die "admin_cidr=$ADMIN_CIDR does not match current public IP $CURRENT_IP/32; update terraform/terraform.tfvars or TF_VAR_admin_cidr and apply before deploying."
 fi
 ok "EKS API CIDR matches current public IP ($ADMIN_CIDR)"
 aws eks update-kubeconfig --name "$CLUSTER" --region "$REGION" >/dev/null

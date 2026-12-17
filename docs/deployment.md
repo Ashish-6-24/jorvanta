@@ -39,7 +39,7 @@ If starting from a fresh Ubuntu EC2 control host, run [ansible/README.md](../ans
    terraform -chdir=terraform/bootstrap apply
    terraform -chdir=terraform/bootstrap output -raw backend_hcl > terraform/backend.hcl
    ```
-2. Set `admin_cidr` (`<YOUR_PUBLIC_IP>/32`) and optional `alert_email` in [terraform/terraform.tfvars](../terraform/terraform.tfvars), then provision VPC, EKS, Managed Spot Node Group, Pod Identity associations (`ebs-csi`, `external-secrets`), `gp3` default `StorageClass`, Argo CD, and Secrets Manager JSON secrets:
+2. Copy `terraform/terraform.tfvars.example` to `terraform/terraform.tfvars` (gitignored; never commit it), set `admin_cidr` (`<YOUR_PUBLIC_IP>/32`) and optional `alert_email` (or pass them as `-var`/`TF_VAR_*`), then provision VPC, EKS, Managed Spot Node Group, Pod Identity associations (`ebs-csi`, `external-secrets`), `gp3` default `StorageClass`, Argo CD, and Secrets Manager JSON secrets:
    ```bash
    ./scripts/deploy.sh --infra
    ```

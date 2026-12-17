@@ -5,7 +5,7 @@ metadata:
   name: letsencrypt-staging
 spec:
   acme:
-    email: 216816636+Ashish-6-24@users.noreply.github.com
+    email: platform-alerts@users.noreply.github.com
     server: https://acme-staging-v02.api.letsencrypt.org/directory
     # ClusterIssuer account secret lands in cert-manager namespace, not jorvanta.
     privateKeySecretRef:
@@ -25,7 +25,7 @@ metadata:
   name: letsencrypt-prod
 spec:
   acme:
-    email: 216816636+Ashish-6-24@users.noreply.github.com
+    email: platform-alerts@users.noreply.github.com
     server: https://acme-v02.api.letsencrypt.org/directory
     privateKeySecretRef:
       name: letsencrypt-prod-account-key
