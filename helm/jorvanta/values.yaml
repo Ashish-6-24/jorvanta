@@ -21,7 +21,7 @@ backend:
     trafficDistribution: PreferSameZone
   # Memory limit = request (no CPU limit to avoid throttling; Burstable QoS).
   resources:
-    cpu: 250m
+    cpu: 265m
     memory: 768Mi
   rollout:
     canaryPause: 60s
