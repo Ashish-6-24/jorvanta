@@ -59,6 +59,9 @@ spec:
         - path:
             type: PathPrefix
             value: /
+      timeouts:
+        request: 120s
+        backendRequest: 120s
       backendRefs:
         - name: backend-stable
           kind: Service
