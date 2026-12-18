@@ -20,7 +20,7 @@ Active portfolio and reference architecture, maintained on Amazon EKS 1.36. Lice
 
 | GitOps sync | Container CVEs | CI to digest bump | Availability SLO | Backend tests |
 | --- | --- | --- | --- | --- |
-| **18/18** Healthy | **0** HIGH/CRIT | **2m 23s** (8 gates) | **99.50%** (100% left) | **29/29** Flyway/H2 |
+| **18/18** Healthy | **0** HIGH/CRIT | **3m 7s** (8 gates) | **99.50%** (100% left) | **29/29** Flyway/H2 |
 
 </div>
 
