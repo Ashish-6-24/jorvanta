@@ -42,4 +42,5 @@
           source <(kubectl completion bash)
           alias k=kubectl
         dest: /etc/profile.d/jorvanta.sh
-        mode: "0644"
+        group: "{{ login_user }}"
+        mode: "0640"

@@ -74,6 +74,7 @@ spec:
               memory: {{ .Values.ollama.modelPullMemory }}
             limits:
               memory: {{ .Values.ollama.modelPullMemory }}
+              ephemeral-storage: 1Gi
           securityContext:
             allowPrivilegeEscalation: false
             privileged: false
@@ -107,6 +108,7 @@ spec:
               memory: {{ .Values.ollama.resources.memory }} # Reserve the full memory ceiling; memory cannot be throttled.
             limits:
               memory: {{ .Values.ollama.resources.memory }} # Match request to avoid node-wide OOM risk; no CPU limit.
+              ephemeral-storage: 1Gi # Cap writable layers and emptyDir usage.
           startupProbe:
             httpGet:
               path: /api/tags
@@ -207,6 +209,7 @@ spec:
               memory: {{ .Values.ollama.modelPullMemory }}
             limits:
               memory: {{ .Values.ollama.modelPullMemory }}
+              ephemeral-storage: 1Gi
           securityContext:
             allowPrivilegeEscalation: false
             privileged: false

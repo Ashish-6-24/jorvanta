@@ -56,6 +56,7 @@ spec:
               memory: 4Gi # Reserve the full memory ceiling; memory cannot be throttled.
             limits:
               memory: 4Gi # Match request to avoid node-wide OOM risk; no CPU limit.
+              ephemeral-storage: 1Gi # Cap writable layers and emptyDir usage.
           startupProbe:
             httpGet:
               path: /api/tags
@@ -169,6 +170,7 @@ spec:
               memory: 2Gi
             limits:
               memory: 2Gi
+              ephemeral-storage: 1Gi # Cap writable layers and emptyDir usage.
           securityContext:
             allowPrivilegeEscalation: false
             privileged: false

@@ -37,7 +37,8 @@
       ansible.builtin.get_url:
         url: "https://awscli.amazonaws.com/awscli-exe-linux-{{ ansible_architecture }}.zip"
         dest: /tmp/awscli.zip
-        mode: "0644"
+        group: "{{ login_user }}"
+        mode: "0640"
 
     - name: Unzip the AWS CLI
       ansible.builtin.unarchive:
@@ -64,8 +65,9 @@
         src: >-
           https://releases.hashicorp.com/terraform/{{ tf_release.json.current_version }}/terraform_{{ tf_release.json.current_version }}_linux_{{ go_arch }}.zip
         dest: /usr/local/bin
+        group: "{{ login_user }}"
         remote_src: true
-        mode: "0755"
+        mode: "0750"
         creates: /usr/local/bin/terraform
 
     # -------------------------------------------------------------- kubectl
@@ -82,7 +84,8 @@
       ansible.builtin.get_url:
         url: "https://dl.k8s.io/release/{{ kubectl_release.content | trim }}/bin/linux/{{ go_arch }}/kubectl"
         dest: /usr/local/bin/kubectl
-        mode: "0755"
+        group: "{{ login_user }}"
+        mode: "0750"
 
     # ----------------------------------------------------------------- helm
 
@@ -103,7 +106,8 @@
       ansible.builtin.copy:
         src: "/tmp/linux-{{ go_arch }}/helm"
         dest: /usr/local/bin/helm
-        mode: "0755"
+        group: "{{ login_user }}"
+        mode: "0750"
         remote_src: true
 
     # ------------------------------------------------------------------- gh
@@ -131,5 +135,6 @@
       ansible.builtin.copy:
         src: "/tmp/gh_{{ gh_ver }}_linux_{{ go_arch }}/bin/gh"
         dest: /usr/local/bin/gh
-        mode: "0755"
+        group: "{{ login_user }}"
+        mode: "0750"
         remote_src: true

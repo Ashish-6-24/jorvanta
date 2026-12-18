@@ -67,6 +67,7 @@ spec:
               memory: {{ .Values.mysql.resources.memory }} # Reserve the full memory ceiling; memory cannot be throttled.
             limits:
               memory: {{ .Values.mysql.resources.memory }} # Match request to avoid node-wide OOM risk; no CPU limit.
+              ephemeral-storage: 1Gi # Cap writable layers and emptyDir usage.
           startupProbe: # Allow MySQL time to initialize its persistent data directory.
             exec:
               command: ["mysqladmin", "ping", "--host=127.0.0.1", "--ssl-mode=REQUIRED", "--silent"]
