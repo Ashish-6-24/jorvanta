@@ -52,6 +52,18 @@ class BankControllerTest {
   }
 
   @Test
+  void registerHandlesNullUsernameWithoutNullPointerException() {
+    when(accountService.registerAccount("", "")).thenReturn("Username is required.");
+    Model model = new ExtendedModelMap();
+
+    String view = controller.register(null, "", model);
+
+    assertEquals("register", view);
+    assertEquals("Username is required.", model.getAttribute("error"));
+    assertEquals("", model.getAttribute("enteredUsername"));
+  }
+
+  @Test
   void registerRedirectsToLoginOnSuccess() {
     when(accountService.registerAccount("alice", "password")).thenReturn(null);
 

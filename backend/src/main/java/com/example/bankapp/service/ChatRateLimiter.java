@@ -5,6 +5,7 @@ import java.util.Deque;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,6 +35,7 @@ public class ChatRateLimiter {
   private final LongSupplier clock;
 
   /** Constructs a rate limiter backed by the system wall clock. */
+  @Autowired
   public ChatRateLimiter() {
     this(System::currentTimeMillis);
   }

@@ -12,6 +12,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -73,7 +74,7 @@ public class Account implements UserDetails {
       balance = BigDecimal.ZERO;
     }
     if (createdAt == null) {
-      createdAt = LocalDateTime.now();
+      createdAt = LocalDateTime.now(ZoneId.systemDefault());
     }
   }
 

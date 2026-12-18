@@ -44,12 +44,13 @@ public class BankController {
       @RequestParam(defaultValue = "") String username,
       @RequestParam(defaultValue = "") String password,
       Model model) {
-    String error = accountService.registerAccount(username, password);
+    String safeUsername = username == null ? "" : username.trim();
+    String error = accountService.registerAccount(safeUsername, password);
     if (error == null) {
       return "redirect:/login?registered";
     }
     model.addAttribute("error", error);
-    model.addAttribute("enteredUsername", username.trim());
+    model.addAttribute("enteredUsername", safeUsername);
     return "register";
   }
 

@@ -7,6 +7,7 @@ import com.example.bankapp.repository.TransactionRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -98,7 +99,8 @@ public class AccountService implements UserDetailsService {
     account.setBalance(account.getBalance().add(amount));
     accountRepository.save(account);
 
-    transactionRepository.save(new Transaction(amount, "Deposit", LocalDateTime.now(), account));
+    transactionRepository.save(
+        new Transaction(amount, "Deposit", LocalDateTime.now(ZoneId.systemDefault()), account));
     return null;
   }
 
@@ -116,7 +118,8 @@ public class AccountService implements UserDetailsService {
     account.setBalance(account.getBalance().subtract(amount));
     accountRepository.save(account);
 
-    transactionRepository.save(new Transaction(amount, "Withdrawal", LocalDateTime.now(), account));
+    transactionRepository.save(
+        new Transaction(amount, "Withdrawal", LocalDateTime.now(ZoneId.systemDefault()), account));
     return null;
   }
 
