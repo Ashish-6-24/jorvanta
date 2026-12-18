@@ -31,6 +31,7 @@
 		<spotless.version>2.46.1</spotless.version>
 		<checkstyle.version>3.6.0</checkstyle.version>
 		<jacoco.version>0.8.13</jacoco.version>
+		<sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -151,6 +152,11 @@
 						</goals>
 					</execution>
 				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.sonarsource.scanner.maven</groupId>
+				<artifactId>sonar-maven-plugin</artifactId>
+				<version>${sonar-maven-plugin.version}</version>
 			</plugin>
 		</plugins>
 	</build>

@@ -2,8 +2,11 @@ package com.example.bankapp.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -14,12 +17,20 @@ import com.example.bankapp.model.Transaction;
 import com.example.bankapp.repository.AccountRepository;
 import com.example.bankapp.repository.TransactionRepository;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
@@ -206,6 +217,128 @@ class AccountServiceTest {
     verify(accountRepository).save(sender);
     verify(accountRepository).save(recipient);
     verify(transactionRepository, times(2)).save(any(Transaction.class));
+  }
+
+  @Test
+  void registerAccountRejectsNullUsernameAndBlankPassword() {
+    assertEquals("Username is required.", accountService.registerAccount(null, "password"));
+    assertEquals("Password is required.", accountService.registerAccount("ashish", "   "));
+    verify(accountRepository, never()).save(any(Account.class));
+  }
+
+  @Test
+  void registerAccountHandlesConcurrentDuplicateUsername() {
+    when(accountRepository.findByUsernameIgnoreCase("ashish")).thenReturn(Optional.empty());
+    when(passwordEncoder.encode("password")).thenReturn("encoded-password");
+    when(accountRepository.save(any(Account.class)))
+        .thenThrow(new DataIntegrityViolationException("duplicate"));
+
+    String result = accountService.registerAccount("ashish", "password");
+
+    assertEquals("Username already taken. Please choose another.", result);
+  }
+
+  @Test
+  void loadUserByUsernameTrimsAndFailsWhenMissing() {
+    Account account = account(1L, "alice", "0.00");
+    when(accountRepository.findByUsernameIgnoreCase("alice")).thenReturn(Optional.of(account));
+    when(accountRepository.findByUsernameIgnoreCase("")).thenReturn(Optional.empty());
+
+    assertSame(account, accountService.loadUserByUsername("  alice "));
+    assertThrows(UsernameNotFoundException.class, () -> accountService.loadUserByUsername(null));
+  }
+
+  @Test
+  void getFreshAccountLoadsByIdAndFailsWhenDeleted() {
+    Account stale = account(1L, "alice", "10.00");
+    Account fresh = account(1L, "alice", "15.00");
+    when(accountRepository.findById(1L)).thenReturn(Optional.of(fresh));
+
+    assertSame(fresh, accountService.getFreshAccount(stale));
+
+    when(accountRepository.findById(1L)).thenReturn(Optional.empty());
+    assertThrows(UsernameNotFoundException.class, () -> accountService.getFreshAccount(stale));
+  }
+
+  @Test
+  void withdrawRejectsInvalidAmountsWithoutLocking() {
+    Account account = account(1L, "alice", "100.00");
+
+    assertEquals(
+        "Please enter a valid amount greater than zero.", accountService.withdraw(account, null));
+    verify(accountRepository, never()).findByIdForUpdate(any());
+  }
+
+  @Test
+  void depositFailsWhenAccountRowDisappears() {
+    Account account = account(1L, "alice", "10.00");
+    when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
+
+    assertThrows(
+        IllegalStateException.class, () -> accountService.deposit(account, new BigDecimal("5.00")));
+  }
+
+  @Test
+  void transferRejectsBlankRecipient() {
+    Account sender = account(1L, "alice", "100.00");
+
+    assertEquals(
+        "Recipient username is required.",
+        accountService.transferAmount(sender, null, new BigDecimal("10.00")));
+    assertEquals(
+        "Recipient username is required.",
+        accountService.transferAmount(sender, "   ", new BigDecimal("10.00")));
+    verify(accountRepository, never()).findByUsernameIgnoreCase(any());
+  }
+
+  @Test
+  void transferLocksAccountsInAscendingIdOrder() {
+    Account sender = account(5L, "alice", "100.00");
+    Account recipient = account(2L, "bob", "10.00");
+    when(accountRepository.findByUsernameIgnoreCase("bob")).thenReturn(Optional.of(recipient));
+    when(accountRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(recipient));
+    when(accountRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(sender));
+
+    String result = accountService.transferAmount(sender, "bob", new BigDecimal("10.00"));
+
+    assertNull(result);
+    InOrder lockOrder = inOrder(accountRepository);
+    lockOrder.verify(accountRepository).findByIdForUpdate(2L);
+    lockOrder.verify(accountRepository).findByIdForUpdate(5L);
+    assertEquals(new BigDecimal("90.00"), sender.getBalance());
+    assertEquals(new BigDecimal("20.00"), recipient.getBalance());
+  }
+
+  @Test
+  void getTransactionPageClampsOutOfRangePage() {
+    Account account = account(1L, "alice", "0.00");
+    Sort newestFirst =
+        Sort.by(Sort.Direction.DESC, "timestamp").and(Sort.by(Sort.Direction.DESC, "id"));
+    PageRequest requested = PageRequest.of(3, AccountService.TRANSACTIONS_PAGE_SIZE, newestFirst);
+    PageRequest lastPage = PageRequest.of(1, AccountService.TRANSACTIONS_PAGE_SIZE, newestFirst);
+    Page<Transaction> outOfRange = new PageImpl<>(List.of(), requested, 15);
+    Page<Transaction> clamped = new PageImpl<>(List.of(new Transaction()), lastPage, 15);
+    when(transactionRepository.findByAccountId(1L, requested)).thenReturn(outOfRange);
+    when(transactionRepository.findByAccountId(1L, lastPage)).thenReturn(clamped);
+
+    assertSame(clamped, accountService.getTransactionPage(account, 3));
+  }
+
+  @Test
+  void getTransactionPageClampsNegativePageAndGetRecentDelegates() {
+    Account account = account(1L, "alice", "0.00");
+    Sort newestFirst =
+        Sort.by(Sort.Direction.DESC, "timestamp").and(Sort.by(Sort.Direction.DESC, "id"));
+    PageRequest firstPage = PageRequest.of(0, AccountService.TRANSACTIONS_PAGE_SIZE, newestFirst);
+    Page<Transaction> empty = Page.empty(firstPage);
+    when(transactionRepository.findByAccountId(1L, firstPage)).thenReturn(empty);
+
+    assertSame(empty, accountService.getTransactionPage(account, -1));
+
+    List<Transaction> recent = List.of(new Transaction());
+    when(transactionRepository.findTop5ByAccountIdOrderByTimestampDescIdDesc(1L))
+        .thenReturn(recent);
+    assertSame(recent, accountService.getRecentTransactions(account));
   }
 
   private Account account(Long id, String username, String balance) {
