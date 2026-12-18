@@ -27,7 +27,7 @@ make k8s-check
 make tf-validate
 ```
 
-## Ephemeral AWS EKS Proof Run (<$1, ~30 minutes)
+## Ephemeral AWS EKS Proof Run 
 
 If starting from a fresh Ubuntu EC2 control host, run [ansible/README.md](../ansible/README.md) (`ansible-playbook -i ansible/inventory.ini ansible/site.yml`) first to install AWS CLI v2, Terraform, `kubectl`, Helm, `gh`, configure AWS, and clone the repository.
 
