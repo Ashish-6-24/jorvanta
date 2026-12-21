@@ -105,7 +105,7 @@ Every capture comes from live runs of the GitHub Actions DevSecOps pipeline and 
 </tr>
 </table>
 
-## Operational stress and engineering impact
+## Operational stress and impact
 
 | System owned | Failure mode | Engineering fix | Measurable impact |
 | --- | --- | --- | --- |
@@ -113,7 +113,7 @@ Every capture comes from live runs of the GitHub Actions DevSecOps pipeline and 
 | GitOps bootstrap and ingress (Argo CD + Envoy Gateway) | `cert-manager` missed Gateway API solvers when booted before Envoy Gateway CRDs existed, and `GatewayClass` defaulted to AWS Classic LB without explicit NLB annotations. | Moved `envoy-gateway` to Sync Wave `-3` ahead of `cert-manager` in Wave `-2` and bound `GatewayClass` to an `EnvoyProxy` CRD with AWS NLB parameters. | Reached `18/18` `Synced` and `Healthy` Argo CD applications on clean bootstrap with deterministic NLB provisioning. |
 | EKS observability (Grafana + OTel Collector) | Grafana failed startup because `jorvanta-monitoring-secret` lacked the `admin-user` key expected by `kube-prometheus-stack`, while 10-second `/actuator/*` probes flooded Tempo with noise spans. | Synced both `admin-user` and `grafana_password` via `external-secrets.io/v1` (ESO `2.8.0`) and added an OTTL `filter/healthchecks` processor in `otel-collector-values.yml`. | Eliminated Grafana secret crash loops and restricted Tempo traces to real banking and SQL spans (`1 ms` to `36 ms`). |
 
-## Engineering decisions and tradeoffs
+## Decisions and tradeoffs
 
 | Decision | Chosen approach | Rejected alternative and reason |
 | --- | --- | --- |
