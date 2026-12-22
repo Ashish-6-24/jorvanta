@@ -5,8 +5,8 @@ hostUsers: false
 backend:
   image:
     repository: ashish0624/jorvanta-backend # managed by bump.yml (repository)
-    tag: "sha-5905885" # managed by bump.yml (tag)
-    digest: "sha256:2d56da4029579f0de708edcd460c9ae72ac4dbd52137e460738f4047a92eb0c9" # managed by bump.yml (digest)
+    tag: "sha-6fc4294" # managed by bump.yml (tag)
+    digest: "sha256:2d126abd5e45f71021d92063af59a16599c359af2791b7e2f71ac24f693bbfb6" # managed by bump.yml (digest)
 
 argocd:
   postSyncSmoke: true
