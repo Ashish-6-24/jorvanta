@@ -6,7 +6,7 @@ Requirements: Docker Engine and the Docker Compose plugin.
 
 ```bash
 cp .env.example .env
-make up
+docker compose up -d --build
 ```
 
 Compose starts MySQL, Ollama, the Spring Boot application, and a one-shot task that pulls `OLLAMA_MODEL`. Flyway validates and migrates the MySQL schema automatically (`V1__create_accounts_and_transactions.sql` and `V2__index_transactions_by_account_and_time.sql`). Banking operations remain available even when Ollama is offline. Open <http://localhost:8080>; the health endpoint is <http://localhost:8080/actuator/health>.
@@ -14,7 +14,7 @@ Compose starts MySQL, Ollama, the Spring Boot application, and a one-shot task t
 To run tests, Spotless/Checkstyle verification, and JaCoCo coverage generation offline:
 
 ```bash
-make test
+(cd backend && ./mvnw -B verify)
 ```
 
 ## Offline Validation ($0)
@@ -22,16 +22,16 @@ make test
 Run local linters, unit tests, Helm strict checks, kubeconform `1.36.0` schema validation, Trivy security scans, and mocked Terraform tests offline before provisioning AWS:
 
 ```bash
-make lint
-make k8s-check
-make tf-validate
+docker compose config --quiet
+helm lint --strict ./helm/jorvanta -f ./helm/jorvanta/values.yaml -f ./helm/jorvanta/values-eks.yaml
+terraform -chdir=terraform fmt -check -recursive && terraform -chdir=terraform validate && terraform -chdir=terraform test
 ```
 
 ## Ephemeral AWS EKS Proof Run 
 
 If starting from a fresh Ubuntu EC2 control host, run [ansible/README.md](../ansible/README.md) (`ansible-playbook -i ansible/inventory.ini ansible/site.yml`) first to install AWS CLI v2, Terraform, `kubectl`, Helm, `gh`, configure AWS, and clone the repository.
 
-`terraform/` provisions a complete multi-AZ AWS EKS `1.36` cluster using `terraform-aws-modules/vpc/aws`, `terraform-aws-modules/eks/aws`, and `terraform-aws-modules/eks-pod-identity/aws`, tuned for short proof runs (`SPOT` nodes, `single_nat_gateway = true`, Secrets Manager JSON secrets, and `$1` budget alert):
+`terraform/` provisions a complete multi-AZ AWS EKS `1.36` cluster using `terraform-aws-modules/vpc/aws`, `terraform-aws-modules/eks/aws`, and `terraform-aws-modules/eks-pod-identity/aws`, tuned for short proof runs (`SPOT` nodes, `single_nat_gateway = true`, and Secrets Manager JSON secrets):
 
 1. Bootstrap remote S3 state once (unique per AWS account, generates `terraform/backend.hcl`):
    ```bash
@@ -53,9 +53,9 @@ If starting from a fresh Ubuntu EC2 control host, run [ansible/README.md](../ans
    - EKS Pod Identity injects temporary IAM credentials directly into the `external-secrets` ServiceAccount (no `hostNetwork: true` or IAM role assumption needed).
    - [helm/jorvanta/values-eks.yaml](../helm/jorvanta/values-eks.yaml) enables `hostUsers: false` for EKS `1.36` (`containerd 2.0+` and Linux `>= 6.3`; verify nodes with `kubectl get nodes -o wide`).
    - For HTTP-only testing on the NLB address without a domain, set `gateway.hostname: ""` and `gateway.tls.enabled: false` in `helm/jorvanta/values.yaml` (or use `k8s/gateway-http/` when applying standalone `gitops/argocd/jorvanta-raw.yml` without `platform/jorvanta.yml`; never apply both at once). For live HTTPS without purchasing a domain, resolve Envoy Gateway's NLB IP (`dig +short <NLB_DNS> | head -n1`) and set `__DOMAIN__` to `jorvanta.<LB_IP>.sslip.io` for Let's Encrypt HTTP-01 TLS.
-4. Capture proof-of-work screenshots ([docs/proof-of-work](proof-of-work/README.md)), then **immediately** tear down all Argo CD apps, Gateways, LoadBalancers, PVCs, and AWS resources so no orphan NLB/EBS charges remain:
+4. Capture proof-of-work screenshots, then **immediately** tear down all Argo CD apps, Gateways, LoadBalancers, PVCs, and AWS resources so no orphan NLB/EBS charges remain:
    ```bash
-   make eks-destroy
+   ./scripts/destroy.sh
    # or ./scripts/destroy.sh --bootstrap  # also deletes empty state bucket
    ```
 
