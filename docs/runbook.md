@@ -13,7 +13,7 @@
 - Flyway manages `V1` (`accounts`, `transactions`) and `V2` (composite index on `(account_id, created_at)`). Hibernate runs with `ddl-auto=${DDL_AUTO:validate}`.
 
 ### Reset local data
-`make down` preserves volumes. To wipe local MySQL and Ollama volumes:
+`docker compose down` preserves volumes. To wipe local MySQL and Ollama volumes:
 ```bash
 docker compose down --volumes
 ```
