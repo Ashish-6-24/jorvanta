@@ -53,6 +53,3 @@ kubectl -n jorvanta logs -l app.kubernetes.io/name=backend --tail=100
 
 ### Rotating MySQL credentials
 See [deployment.md](./deployment.md#rotate-mysql-credentials).
-
-### Incident Postmortem & Handoff
-After any Sev-1/Sev-2 outage, aborted production canary, or cost/finops breach, record a blameless review using [postmortem-template.md](./postmortem-template.md).
