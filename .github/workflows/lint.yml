@@ -7,7 +7,7 @@ permissions: {}
 
 jobs:
   lint:
-    name: Checkstyle, Scripts & YAML
+    name: Checkstyle, Hadolint, Scripts & YAML
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -25,6 +25,12 @@ jobs:
           distribution: temurin
           cache: maven
           cache-dependency-path: backend/pom.xml
+
+      - name: Lint Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: backend/Dockerfile
+          failure-threshold: warning
 
       - name: Run Spotless and Checkstyle
         working-directory: backend
