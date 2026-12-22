@@ -1,4 +1,4 @@
-# Prometheus + Grafana + node-exporter + kube-state-metrics (+ kubelet cAdvisor). Alertmanager disabled.
+# Prometheus + Alertmanager + Grafana + node-exporter + kube-state-metrics (+ kubelet cAdvisor).
 # Chart: prometheus-community/kube-prometheus-stack (tuned for ephemeral 2x t3a.large EKS Spot nodes).
 
 prometheus:
@@ -32,8 +32,52 @@ prometheus:
         memory: 512Mi
 
 alertmanager:
-  # Disabled until receivers/routes are configured so no idle StatefulSet consumes Spot capacity.
-  enabled: false
+  enabled: true
+  alertmanagerSpec:
+    replicas: 1
+    secrets:
+      - jorvanta-alertmanager-secret
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        memory: 64Mi
+  config:
+    global:
+      resolve_timeout: 5m
+      smtp_smarthost: "smtp.gmail.com:587"
+      smtp_from: "__SMTP_FROM_EMAIL__"
+      smtp_auth_username: "__SMTP_USERNAME__"
+      smtp_auth_password_file: /etc/alertmanager/secrets/jorvanta-alertmanager-secret/smtp_password
+      smtp_require_tls: true
+    route:
+      group_by: ["alertname", "namespace"]
+      group_wait: 2m
+      group_interval: 5m
+      repeat_interval: 12h
+      receiver: "email-warning"
+      routes:
+        - matchers:
+            - severity = "critical"
+          group_wait: 30s
+          repeat_interval: 4h
+          receiver: "email-critical"
+    inhibit_rules:
+      - source_matchers:
+          - severity = "critical"
+        target_matchers:
+          - severity = "warning"
+        equal: ["alertname", "namespace"]
+    receivers:
+      - name: "email-critical"
+        email_configs:
+          - to: "__ALERT_EMAIL__"
+            send_resolved: true
+      - name: "email-warning"
+        email_configs:
+          - to: "__ALERT_EMAIL__"
+            send_resolved: true
 
 # cAdvisor (per-container CPU/memory/network) is built into the kubelet; no separate cAdvisor DaemonSet needed.
 kubelet:
