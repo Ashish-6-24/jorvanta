@@ -16,9 +16,10 @@ spec:
     - name: api-test-error-rate
       interval: 15s
       count: 4
-      failureLimit: 2
-      successCondition: len(result) == 0 || result[0] < 0.05
-      failureCondition: len(result) > 0 && result[0] >= 0.05
+      failureLimit: 1
+      # Empty result passes when no canary traffic hit the endpoint; drop len(result) == 0 if load runs on every rollout.
+      successCondition: len(result) == 0 || result[0] < 0.01
+      failureCondition: len(result) > 0 && result[0] >= 0.01
       provider:
         prometheus:
           address: http://observability-kube-prometh-prometheus.monitoring.svc.cluster.local:9090
@@ -26,3 +27,27 @@ spec:
             sum(rate(http_server_requests_seconds_count{namespace="{{args.namespace}}",service="{{args.canary-service}}",uri="/api/test",status=~"5.."}[1m]))
             /
             clamp_min(sum(rate(http_server_requests_seconds_count{namespace="{{args.namespace}}",service="{{args.canary-service}}",uri="/api/test"}[1m])), 0.001)
+    - name: http-error-rate
+      interval: 15s
+      count: 4
+      failureLimit: 1
+      successCondition: len(result) == 0 || result[0] < 0.01
+      failureCondition: len(result) > 0 && result[0] >= 0.01
+      provider:
+        prometheus:
+          address: http://observability-kube-prometh-prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            sum(rate(http_server_requests_seconds_count{namespace="{{args.namespace}}",service="{{args.canary-service}}",uri!~"/actuator.*",status=~"5.."}[1m]))
+            /
+            clamp_min(sum(rate(http_server_requests_seconds_count{namespace="{{args.namespace}}",service="{{args.canary-service}}",uri!~"/actuator.*"}[1m])), 0.001)
+    - name: http-p95-latency
+      interval: 15s
+      count: 4
+      failureLimit: 1
+      successCondition: len(result) == 0 || result[0] < 2
+      failureCondition: len(result) > 0 && result[0] >= 2
+      provider:
+        prometheus:
+          address: http://observability-kube-prometh-prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{namespace="{{args.namespace}}",service="{{args.canary-service}}",uri!~"/actuator.*"}[1m])))
