@@ -3,16 +3,28 @@ name: DevSecOps
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - "LICENSE"
+    paths:
+      - "backend/**"
+      - "helm/**"
+      - "k8s/**"
+      - "gitops/**"
+      - "scripts/**"
+      - "ansible/**"
+      - "compose.yaml"
+      - ".github/workflows/**"
+      - "!.github/workflows/terraform-ci.yml"
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - "LICENSE"
+    paths:
+      - "backend/**"
+      - "helm/**"
+      - "k8s/**"
+      - "gitops/**"
+      - "scripts/**"
+      - "ansible/**"
+      - "compose.yaml"
+      - ".github/workflows/**"
+      - "!.github/workflows/terraform-ci.yml"
   workflow_dispatch:
     inputs:
       platforms:
@@ -22,90 +34,32 @@ on:
 
 concurrency:
   group: devsecops-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
 
 jobs:
-  changes:
-    name: Detect changed files
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    outputs:
-      backend: ${{ steps.filter.outputs.backend }}
-      k8s: ${{ steps.filter.outputs.k8s }}
-      image: ${{ steps.filter.outputs.image }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Resolve changed paths
-        id: filter
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          range=""
-          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE" ] && git cat-file -e "${PR_BASE}^{commit}" 2>/dev/null; then
-            range="${PR_BASE}...HEAD"
-          elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE" ] \
-            && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ] \
-            && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
-            range="${PUSH_BEFORE}..${HEAD_SHA}"
-          fi
-
-          if [ -z "$range" ]; then
-            echo "No reliable diff base; running all gated jobs."
-            changed="$(git ls-files)"
-          else
-            changed="$(git diff --name-only "$range")"
-          fi
-
-          has() {
-            if printf '%s\n' "$changed" | grep -Eq "$1"; then
-              return 0
-            fi
-            return 1
-          }
-
-          backend=false
-          k8s=false
-          image=false
-          if has '^(backend/|\.github/workflows/(sonar_scan|sast|devsecops)\.yml$)'; then backend=true; fi
-          if has '^(helm/|k8s/|gitops/|backend/|\.github/workflows/(k8s_validate|devsecops)\.yml$)'; then k8s=true; fi
-          if has '^(backend/|\.github/workflows/(docker_push|image_scan|devsecops)\.yml$)'; then image=true; fi
-
-          printf 'backend=%s\nk8s=%s\nimage=%s\n' "$backend" "$k8s" "$image" >> "$GITHUB_OUTPUT"
-
   secrets-scan:
+    name: Secrets
     uses: ./.github/workflows/secrets_scan.yml
     permissions:
       contents: read
       pull-requests: read # Allows Gitleaks PR scanning.
 
   lint:
+    name: Lint
     uses: ./.github/workflows/lint.yml
     permissions:
       contents: read
 
   sast:
-    needs: [changes]
-    if: needs.changes.outputs.backend == 'true'
+    name: SAST
     uses: ./.github/workflows/sast.yml
     permissions:
       contents: read
 
   test-and-sonar:
-    needs: [changes]
-    if: needs.changes.outputs.backend == 'true'
+    name: Tests
     uses: ./.github/workflows/sonar_scan.yml
     permissions:
       contents: read
@@ -113,33 +67,32 @@ jobs:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   k8s-validate:
-    needs: [changes]
-    if: needs.changes.outputs.k8s == 'true'
+    name: K8s
     uses: ./.github/workflows/k8s_validate.yml
     permissions:
       contents: read
 
+  # PR-only local build/scan; on main, docker-push builds once and scans the pushed digest.
   image-scan:
-    needs: [changes]
-    if: needs.changes.outputs.image == 'true'
+    name: Image Scan
+    if: github.event_name == 'pull_request'
     uses: ./.github/workflows/image_scan.yml
     permissions:
       contents: read
 
   docker-push:
-    needs: [changes, secrets-scan, lint, sast, test-and-sonar, k8s-validate, image-scan]
+    name: Build & Push
+    needs: [secrets-scan, lint, sast, test-and-sonar, k8s-validate, image-scan]
     if: >-
       ${{
         !cancelled()
-        && needs.changes.result == 'success'
-        && needs.changes.outputs.image == 'true'
         && github.event_name != 'pull_request'
         && github.ref == 'refs/heads/main'
         && needs.secrets-scan.result == 'success'
         && needs.lint.result == 'success'
-        && (needs.sast.result == 'success' || needs.sast.result == 'skipped')
-        && (needs.test-and-sonar.result == 'success' || needs.test-and-sonar.result == 'skipped')
-        && (needs.k8s-validate.result == 'success' || needs.k8s-validate.result == 'skipped')
+        && needs.sast.result == 'success'
+        && needs.test-and-sonar.result == 'success'
+        && needs.k8s-validate.result == 'success'
         && (needs.image-scan.result == 'success' || needs.image-scan.result == 'skipped')
       }}
     uses: ./.github/workflows/docker_push.yml
@@ -153,6 +106,7 @@ jobs:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
 
   bump-manifest:
+    name: Bump Manifest
     needs: [docker-push]
     if: >-
       ${{
