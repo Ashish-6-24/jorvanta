@@ -20,7 +20,7 @@ Active portfolio and reference architecture, maintained on Amazon EKS 1.36. Lice
 
 | GitOps sync | Container CVEs | CI to digest bump | Availability SLO | Backend tests |
 | --- | --- | --- | --- | --- |
-| **18/18** Healthy | **0** fixable HIGH/CRIT | **3m 7s** (8 gates) | **99.50%** (100% left) | **29/29** Flyway/H2 |
+| **18/18** Healthy | **0** fixable HIGH/CRIT | **2m 23s** (8 gates) | **99.50%** (100% left) | **62/62** JUnit/Spring |
 
 </div>
 
@@ -74,8 +74,8 @@ Every capture comes from live runs of the GitHub Actions DevSecOps pipeline and 
 <p>Sync waves <code>-3</code> to <code>1</code> reconcile Envoy Gateway, cert-manager, ESO, Kyverno, Argo Rollouts, observability, and the Helm chart from Git.</p>
 </td>
 <td width="50%" valign="top">
-<p><strong>GitHub Actions DevSecOps pipeline (3m 7s)</strong></p>
-<img src="docs/screenshots/03-ci-pipeline.png" alt="GitHub Actions DevSecOps workflow passing all 8 jobs in 3 minutes 7 seconds" width="100%">
+<p><strong>GitHub Actions DevSecOps pipeline (2m 23s)</strong></p>
+<img src="docs/screenshots/03-ci-pipeline.png" alt="GitHub Actions DevSecOps workflow passing all 8 jobs in 2 minutes 23 seconds" width="100%">
 <p>Gitleaks, Spotless/Checkstyle, Semgrep, Maven/Sonar, <code>kubeconform</code>, Hadolint/Trivy, Docker Hub push, Cosign signing, and a <code>[skip ci]</code> digest bump.</p>
 </td>
 </tr>
@@ -109,7 +109,7 @@ Every capture comes from live runs of the GitHub Actions DevSecOps pipeline and 
 
 | System owned | Failure mode | Engineering fix | Measurable impact |
 | --- | --- | --- | --- |
-| DevSecOps CI/CD (`devsecops.yml`) | Trivy blocked builds on 38 fixed HIGH/CRITICAL CVEs in Spring Boot 3.4.13; Maven Central returned HTTP `429` rate limits with poisoned `.lastUpdated` caches; an expired `GITOPS_PAT` returned `403` on manifest bumps. | Upgraded `backend/pom.xml` to Spring Boot 4.2.0 (`spring-boot-starter-flyway`), added `.lastUpdated` purge with 3-attempt retry backoff, and switched `bump.yml` to job-scoped `github.token`. | Reduced container findings to `0` fixable HIGH/CRITICAL CVEs (4 documented IaC exceptions in `.trivyignore`; `29/29` Maven tests passing) and completed full push, digest scan, and `[skip ci]` bump in `3m 7s`. |
+| DevSecOps CI/CD (`devsecops.yml`) | Trivy blocked builds on 38 fixed HIGH/CRITICAL CVEs in Spring Boot 3.4.13; Maven Central returned HTTP `429` rate limits with poisoned `.lastUpdated` caches; an expired `GITOPS_PAT` returned `403` on manifest bumps. | Upgraded `backend/pom.xml` to Spring Boot 4.2.0 (`spring-boot-starter-flyway`), added `.lastUpdated` purge with 3-attempt retry backoff, and switched `bump.yml` to job-scoped `github.token`. | Reduced container findings to `0` fixable HIGH/CRITICAL CVEs (4 documented IaC exceptions in `.trivyignore`; `62` JUnit/Spring tests: 54 unit + 8 `@SpringBootTest`) and completed full push, digest scan, and `[skip ci]` bump in `2m 23s` (CI run #22). |
 | GitOps bootstrap and ingress (Argo CD + Envoy Gateway) | `cert-manager` missed Gateway API solvers when booted before Envoy Gateway CRDs existed, and `GatewayClass` defaulted to AWS Classic LB without explicit NLB annotations. | Moved `envoy-gateway` to Sync Wave `-3` ahead of `cert-manager` in Wave `-2` and bound `GatewayClass` to an `EnvoyProxy` CRD with AWS NLB parameters. | Reached `18/18` `Synced` and `Healthy` Argo CD applications on clean bootstrap with deterministic NLB provisioning. |
 | EKS observability (Grafana + OTel Collector) | Grafana failed startup because `jorvanta-monitoring-secret` lacked the `admin-user` key expected by `kube-prometheus-stack`, while 10-second `/actuator/*` probes flooded Tempo with noise spans. | Synced both `admin-user` and `grafana_password` via `external-secrets.io/v1` (ESO `2.8.0`) and added an OTTL `filter/healthchecks` processor in `otel-collector-values.yml`. | Eliminated Grafana secret crash loops and restricted Tempo traces to real banking and SQL spans (`1 ms` to `36 ms`). |
 

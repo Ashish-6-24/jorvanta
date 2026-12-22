@@ -21,8 +21,8 @@ gitops/
 
 1. **Wave `-3`** — `namespaces` (PSA `restricted` on `jorvanta`, `privileged` on `monitoring`), `envoy-gateway` (registers Gateway API & EnvoyProxy CRDs before `cert-manager` boots).
 2. **Wave `-2`** — `cert-manager` (`v1.21.1`), `external-secrets` (`2.8.0` / `external-secrets.io/v1`), `kyverno` (`3.10.0`), `argo-rollouts` (`2.44.0` + `gatewayAPI` plugin).
-3. **Wave `-1`** — `cert-manager-config`, `external-secrets-config` (`ClusterSecretStore`, `monitoring-externalsecret` with `admin-user` + `grafana_password`), `gateway-config` (`EnvoyProxy` NLB + `GatewayClass`), `policies` (`k8s/policies`).
-4. **Wave `0`** — `observability` (`kube-prometheus-stack` `96.2.1`, Alertmanager disabled), `observability-loki` (`22.0.1`), `observability-tempo` (`3.2.2`), `jorvanta` (Git-synced Helm chart `helm/jorvanta/` + `values-eks.yaml`).
+3. **Wave `-1`** — `cert-manager-config`, `external-secrets-config` (`ClusterSecretStore`, `monitoring-externalsecret` with `admin-user` + `grafana_password`, `alertmanager-externalsecret` with `smtp_password`), `gateway-config` (`EnvoyProxy` NLB + `GatewayClass`), `policies` (`k8s/policies`).
+4. **Wave `0`** — `observability` (`kube-prometheus-stack` `96.2.1`, Alertmanager enabled with email routing), `observability-loki` (`22.0.1`), `observability-tempo` (`3.2.2`), `jorvanta` (Git-synced Helm chart `helm/jorvanta/` + `values-eks.yaml`).
 5. **Wave `1`** — `observability-alloy` (`1.16.1`, DaemonSet log shipping), `observability-otel-collector` (`0.184.3`, drops `/actuator/*` noise spans before forwarding to Tempo), `observability-config` (`prometheusrule-jorvanta.yml`, `servicemonitors.yml`, `dashboard-configmap.yml` with `$namespace`/`$service` template vars).
 
 ## Quick Usage
