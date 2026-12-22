@@ -21,11 +21,15 @@ permissions: {}
 
 jobs:
   fmt-validate:
-    name: Format, Validate & Unit Test
+    name: Format & Validate (${{ matrix.dir }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ["terraform", "terraform/bootstrap"]
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,15 +42,18 @@ jobs:
           terraform_version: "1.17.3"
           terraform_wrapper: false
 
-      - name: Format, validate & unit test
+      - name: Format & validate
+        working-directory: ${{ matrix.dir }}
         run: |
           set -euo pipefail
-          terraform -chdir=terraform fmt -check -recursive -diff
-          for dir in terraform terraform/bootstrap; do
-            terraform -chdir="$dir" init -backend=false -input=false
-            terraform -chdir="$dir" validate
-          done
-          terraform -chdir=terraform test
+          terraform fmt -check -recursive -diff
+          terraform init -backend=false -input=false
+          terraform validate
+
+      - name: Unit test
+        if: matrix.dir == 'terraform'
+        working-directory: terraform
+        run: terraform test
 
   tflint:
     name: TFLint
