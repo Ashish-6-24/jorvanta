@@ -4,7 +4,6 @@
 
 **A cloud-native banking web application with an on-cluster Ollama AI assistant, shipped via GitHub Actions DevSecOps and operated on Amazon EKS 1.36 with Terraform, Argo CD GitOps, Argo Rollouts, and LGTM observability.**
 
-Active portfolio and reference architecture, maintained on Amazon EKS 1.36. Licensed under the [MIT License](LICENSE).
 
 [![DevSecOps CI](https://github.com/Ashish-6-24/jorvanta/actions/workflows/devsecops.yml/badge.svg)](https://github.com/Ashish-6-24/jorvanta/actions/workflows/devsecops.yml)
 [![Terraform Checks](https://github.com/Ashish-6-24/jorvanta/actions/workflows/terraform-ci.yml/badge.svg)](https://github.com/Ashish-6-24/jorvanta/actions/workflows/terraform-ci.yml)
