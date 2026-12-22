@@ -20,13 +20,13 @@ Active portfolio and reference architecture, maintained on Amazon EKS 1.36. Lice
 
 | GitOps sync | Container CVEs | CI to digest bump | Availability SLO | Backend tests |
 | --- | --- | --- | --- | --- |
-| **18/18** Healthy | **0** HIGH/CRIT | **3m 7s** (8 gates) | **99.50%** (100% left) | **29/29** Flyway/H2 |
+| **18/18** Healthy | **0** fixable HIGH/CRIT | **3m 7s** (8 gates) | **99.50%** (100% left) | **29/29** Flyway/H2 |
 
 </div>
 
 ## Run locally
 
-Requires Docker Engine `>= 24.0`, Docker Compose v2, and Make (Java 21 is optional outside Docker).
+Requires Docker Engine `>= 24.0` and Docker Compose v2 (Java 21 is optional outside Docker).
 
 Clone the repository and start MySQL, Ollama, the model puller, and the Spring Boot backend:
 
@@ -34,23 +34,23 @@ Clone the repository and start MySQL, Ollama, the model puller, and the Spring B
 git clone https://github.com/Ashish-6-24/jorvanta.git
 cd jorvanta
 cp .env.example .env
-make up
+docker compose up -d --build
 ```
 
-Verify readiness at `http://localhost:8080/actuator/health`, run the 29 backend tests, and run offline linting and IaC validation:
+Verify readiness at `http://localhost:8080/actuator/health`, run backend tests, and run offline linting and IaC validation:
 
 ```bash
 curl -fsS http://localhost:8080/actuator/health
-make test
-make lint
-make k8s-check
-make tf-validate
+(cd backend && ./mvnw -B verify)
+docker compose config --quiet
+helm lint --strict ./helm/jorvanta -f ./helm/jorvanta/values.yaml -f ./helm/jorvanta/values-eks.yaml
+terraform -chdir=terraform fmt -check -recursive && terraform -chdir=terraform validate && terraform -chdir=terraform test
 ```
 
 Stop containers while preserving volumes, or remove volumes for a clean reset:
 
 ```bash
-make down
+docker compose down
 docker compose down --volumes
 ```
 
@@ -64,7 +64,7 @@ Every change flows through four isolated stages: GitHub Actions scans, builds, s
 
 ## Live EKS verification
 
-Every capture comes from live runs of the GitHub Actions DevSecOps pipeline and the Amazon EKS 1.36 cluster.
+Every capture comes from live runs of the GitHub Actions DevSecOps pipeline and the Amazon EKS 1.36 cluster. Captured Dec 17, 2026 (CI run #22 at `81bad2f`).
 
 <table>
 <tr>
@@ -87,13 +87,13 @@ Every capture comes from live runs of the GitHub Actions DevSecOps pipeline and 
 </td>
 <td width="50%" valign="top">
 <p><strong>Sloth SLO and error budget dashboard (99.50%)</strong></p>
-<img src="docs/screenshots/08-grafana-sloth-slo-dashboard.png.png" alt="Grafana Sloth SLO dashboard showing 99.50 percent target and 100 percent error budget remaining" width="100%">
+<img src="docs/screenshots/08-grafana-sloth-slo-dashboard.png" alt="Grafana Sloth SLO dashboard showing 99.50 percent target and 100 percent error budget remaining" width="100%">
 <p>Multi-window error ratios (5m, 30m, 1h, 6h) and burn rate tracking against the 99.50% availability target.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<p><strong>Loki structured logs via Grafana Alloy</strong></p>
+<p><strong>Loki live container logs via Grafana Alloy</strong></p>
 <img src="docs/screenshots/06-grafana-loki-logs.png" alt="Grafana Explore showing Loki logs for namespace jorvanta" width="100%">
 <p>Live container logs for <code>namespace=jorvanta</code>, including Ollama <code>/api/chat</code> and <code>/api/tags</code> latency entries.</p>
 </td>
@@ -109,7 +109,7 @@ Every capture comes from live runs of the GitHub Actions DevSecOps pipeline and 
 
 | System owned | Failure mode | Engineering fix | Measurable impact |
 | --- | --- | --- | --- |
-| DevSecOps CI/CD (`devsecops.yml`) | Trivy blocked builds on 38 fixed HIGH/CRITICAL CVEs in Spring Boot 3.4.13; Maven Central returned HTTP `429` rate limits with poisoned `.lastUpdated` caches; an expired `GITOPS_PAT` returned `403` on manifest bumps. | Upgraded `backend/pom.xml` to Spring Boot 4.2.0 (`spring-boot-starter-flyway`), added `.lastUpdated` purge with 3-attempt retry backoff, and switched `bump.yml` to job-scoped `github.token`. | Reduced container findings to `0` HIGH/CRITICAL CVEs (`29/29` Maven tests passing) and completed full push, digest scan, and `[skip ci]` bump in `3m 7s`. |
+| DevSecOps CI/CD (`devsecops.yml`) | Trivy blocked builds on 38 fixed HIGH/CRITICAL CVEs in Spring Boot 3.4.13; Maven Central returned HTTP `429` rate limits with poisoned `.lastUpdated` caches; an expired `GITOPS_PAT` returned `403` on manifest bumps. | Upgraded `backend/pom.xml` to Spring Boot 4.2.0 (`spring-boot-starter-flyway`), added `.lastUpdated` purge with 3-attempt retry backoff, and switched `bump.yml` to job-scoped `github.token`. | Reduced container findings to `0` fixable HIGH/CRITICAL CVEs (4 documented IaC exceptions in `.trivyignore`; `29/29` Maven tests passing) and completed full push, digest scan, and `[skip ci]` bump in `3m 7s`. |
 | GitOps bootstrap and ingress (Argo CD + Envoy Gateway) | `cert-manager` missed Gateway API solvers when booted before Envoy Gateway CRDs existed, and `GatewayClass` defaulted to AWS Classic LB without explicit NLB annotations. | Moved `envoy-gateway` to Sync Wave `-3` ahead of `cert-manager` in Wave `-2` and bound `GatewayClass` to an `EnvoyProxy` CRD with AWS NLB parameters. | Reached `18/18` `Synced` and `Healthy` Argo CD applications on clean bootstrap with deterministic NLB provisioning. |
 | EKS observability (Grafana + OTel Collector) | Grafana failed startup because `jorvanta-monitoring-secret` lacked the `admin-user` key expected by `kube-prometheus-stack`, while 10-second `/actuator/*` probes flooded Tempo with noise spans. | Synced both `admin-user` and `grafana_password` via `external-secrets.io/v1` (ESO `2.8.0`) and added an OTTL `filter/healthchecks` processor in `otel-collector-values.yml`. | Eliminated Grafana secret crash loops and restricted Tempo traces to real banking and SQL spans (`1 ms` to `36 ms`). |
 
@@ -133,12 +133,12 @@ Every capture comes from live runs of the GitHub Actions DevSecOps pipeline and 
 | Platform and security | Admission control, secrets, progressive delivery | Argo Rollouts `2.44.0`, ESO `2.8.0` (`v1`), Kyverno `3.10.0`, AWS Secrets Manager | `gitops/argocd/platform/`, `k8s/policies/` |
 | Observability | Metrics, logs, traces, and SLO burn rates | `kube-prometheus-stack` `96.2.1`, Sloth, Alloy `1.16.1`, Loki `22.0.1`, OTel `0.184.3`, Tempo `3.2.2` | `gitops/observability/` |
 | Infrastructure | Multi-AZ networking, compute, and IAM | Terraform `>= 1.11.0` (native S3 locking), Amazon EKS `1.36` Spot, Pod Identity | `terraform/` |
-| Delivery | Security scanning, signing, and reconciliation | GitHub Actions (SHA-pinned), Gitleaks, Semgrep, Trivy, Hadolint, Cosign, Argo CD `v3.6.6` | `.github/workflows/`, `gitops/argocd/`, `scripts/` |
+| Delivery | Security scanning, signing, and reconciliation | GitHub Actions (SHA-pinned), Gitleaks, Semgrep, Trivy, Hadolint, Cosign, Argo CD `v3.6.6` (chart `10.18.2`) | `.github/workflows/`, `gitops/argocd/`, `scripts/` |
 
 ## Deploy to AWS EKS
 
 > [!IMPORTANT]
-> AWS EKS deployment requires Terraform `>= 1.11.0`, AWS CLI `>= 2.0` (SSO or EC2 instance profile), `kubectl >= 1.36`, `helm >= 3.14`, `jq`, `openssl`, and `git`, along with IAM permissions for EKS, VPC/EC2, IAM/Pod Identity, S3, Secrets Manager, ELB, and AWS Budgets.
+> AWS EKS deployment requires Terraform `>= 1.11.0`, AWS CLI `>= 2.0` (SSO or EC2 instance profile), `kubectl >= 1.36`, `helm >= 3.14`, `jq`, `openssl`, and `git`, along with IAM permissions for EKS, VPC/EC2, IAM/Pod Identity, S3, Secrets Manager, and ELB.
 
 1. Bootstrap the remote S3 state bucket once per AWS account and generate `terraform/backend.hcl`:
 
@@ -178,7 +178,7 @@ kubectl -n monitoring port-forward svc/observability-grafana 3000:80
 5. Tear down Argo CD applications, LoadBalancers, PVCs, and AWS infrastructure cleanly (pass `--bootstrap` to `./scripts/destroy.sh` to remove the state bucket as well):
 
 ```bash
-make eks-destroy
+./scripts/destroy.sh
 ```
 
 ## Known limits
