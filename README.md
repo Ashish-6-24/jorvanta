@@ -119,7 +119,6 @@ Every capture comes from live runs of the GitHub Actions DevSecOps pipeline and 
 | --- | --- | --- |
 | Traffic splitting and ingress | Envoy Gateway (Kubernetes Gateway API) | Istio service mesh adds sidecar memory overhead across every pod for a three-service workload. |
 | Log shipping | Grafana Alloy DaemonSet (`capabilities.drop: [ALL]`) | Promtail reached end of life in March 2026; Alloy provides native OTel/Loki pipelines with persistent node-local positions. |
-| Alerting footprint | Prometheus + Sloth SLO rules with Alertmanager disabled | Running a stateful Alertmanager without an on-call paging integration wastes node RAM and produces dead receiver alerts. |
 | EKS API access | Operator `/32` CIDR allowlist (`admin_cidr`) on the EKS endpoint | Maintaining a dedicated Bastion host or VPN adds operational surface area for single-operator cluster administration. |
 | GitOps manifest updates | Job-scoped `github.token` (`contents: write`) updating Git-synced Helm values | Long-lived personal access tokens (`GITOPS_PAT`) expire silently, and OCI Helm registries add unnecessary pull-secret plumbing. |
 | Concurrency and LLM protection | Flyway `ddl-auto=validate`, ascending-ID `PESSIMISTIC_WRITE` locks, and in-process `ChatRateLimiter` (1 in-flight, 10/min) | Hibernate `ddl-auto=update` risks schema drift, and an external Redis rate limiter is unnecessary for a single-app backend. |
