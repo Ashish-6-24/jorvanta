@@ -37,7 +37,7 @@ jobs:
           # Maven Central rate-limits shared runner IPs; drop poisoned lookups and retry.
           find ~/.m2/repository -name "*.lastUpdated" -delete 2>/dev/null || true
           for i in 1 2 3; do
-            if ./mvnw -B -U clean verify; then exit 0; fi
+            if ./mvnw -B verify; then exit 0; fi
             echo "Maven verify failed (attempt ${i}); retrying in $((i * 20))s"
             sleep $((i * 20))
           done

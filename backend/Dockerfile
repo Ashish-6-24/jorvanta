@@ -13,9 +13,8 @@ WORKDIR /app
 COPY pom.xml mvnw ./
 COPY .mvn ./.mvn
 RUN chmod +x mvnw
-RUN --mount=type=cache,target=/root/.m2 ./mvnw dependency:go-offline -B
 COPY src ./src
-RUN --mount=type=cache,target=/root/.m2 ./mvnw clean package -DskipTests -B
+RUN --mount=type=cache,target=/root/.m2 ./mvnw package -DskipTests -B
 
 FROM runtime
 ENV OTEL_SERVICE_NAME=jorvanta OTEL_RESOURCE_ATTRIBUTES=deployment.environment=dev,service.version=1.0.0 OTEL_TRACES_EXPORTER=otlp OTEL_METRICS_EXPORTER=none OTEL_LOGS_EXPORTER=none OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
