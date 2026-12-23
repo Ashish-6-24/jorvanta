@@ -185,7 +185,6 @@ kubectl -n monitoring port-forward svc/observability-grafana 3000:80
 - A single NAT Gateway is shared across three availability zones, creating a single-AZ egress failure domain that a high-availability deployment would replace with per-AZ NAT Gateways.
 - MySQL runs as an in-cluster StatefulSet on an encrypted `gp3` volume; production financial workloads would move to Multi-AZ Amazon RDS with automated point-in-time recovery.
 - TLS via cert-manager HTTP-01 is wired in GitOps manifests and disabled by default until a DNS hostname resolves to the Envoy NLB.
-- Alertmanager is only enabled with email routing (`critical` and `warning` receivers); set `__SMTP_FROM_EMAIL__`, `__SMTP_USERNAME__`, `__ALERT_EMAIL__` in `gitops/observability/prometheus-values.yml` and populate AWS Secrets Manager `jorvanta/alertmanager` (`smtp_password`) before live delivery.
 
 > [!NOTE]
 > Full environment variable specs, AWS Secrets Manager schemas, and extended cluster options live in [docs/deployment.md](docs/deployment.md). Incident recovery, credential rotation, and stuck-finalizer procedures live in [docs/runbook.md](docs/runbook.md). Supply-chain controls and vulnerability reporting live in [SECURITY.md](SECURITY.md).
