@@ -112,6 +112,14 @@ jobs:
           IMAGE: ${{ steps.meta.outputs.repo }}@${{ steps.build.outputs.digest }}
         run: cosign sign --yes "$IMAGE"
 
+      - name: Verify pushed image signature
+        env:
+          IMAGE: ${{ steps.meta.outputs.repo }}@${{ steps.build.outputs.digest }}
+        run: |
+          cosign verify "$IMAGE" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            --certificate-identity "https://github.com/Ashish-6-24/jorvanta/.github/workflows/docker_push.yml@refs/heads/main"
+
       - name: Summary
         env:
           REPO: ${{ steps.meta.outputs.repo }}

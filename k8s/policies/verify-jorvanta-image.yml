@@ -24,9 +24,9 @@ spec:
         apiVersions: ["v1"]
         operations: ["CREATE", "UPDATE"]
         resources: ["pods"]
-    objectSelector:
+    namespaceSelector:
       matchLabels:
-        app.kubernetes.io/name: backend
+        kubernetes.io/metadata.name: jorvanta
   matchImageReferences:
     - glob: "ashish0624/jorvanta-backend*"
     - glob: "docker.io/ashish0624/jorvanta-backend*"
