@@ -30,32 +30,32 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
-      - name: Run Maven verify
-        working-directory: backend
-        run: |
-          set -euo pipefail
-          # Maven Central rate-limits shared runner IPs; drop poisoned lookups and retry.
-          find ~/.m2/repository -name "*.lastUpdated" -delete 2>/dev/null || true
-          for i in 1 2 3; do
-            if ./mvnw -B verify; then exit 0; fi
-            echo "Maven verify failed (attempt ${i}); retrying in $((i * 20))s"
-            sleep $((i * 20))
-          done
-          exit 1
-
-      - name: SonarQube Cloud Scan
-        if: vars.SONAR_PROJECT_KEY != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      - name: Run Maven verify and SonarQube scan
         working-directory: backend
         env:
+          RUN_SONAR: ${{ vars.SONAR_PROJECT_KEY != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
           SONAR_ORG: ${{ vars.SONAR_ORG }}
           SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || 'https://sonarcloud.io' }}
         run: |
           set -euo pipefail
-          ./mvnw -B sonar:sonar \
-            -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
-            -Dsonar.organization="$SONAR_ORG" \
-            -Dsonar.host.url="$SONAR_HOST_URL" \
-            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml \
-            -Dsonar.qualitygate.wait=true
+          # Maven Central rate-limits shared runner IPs; drop poisoned lookups and retry.
+          find ~/.m2/repository -name "*.lastUpdated" -delete 2>/dev/null || true
+          mvn_args=(-B verify)
+          if [ "$RUN_SONAR" = "true" ]; then
+            mvn_args+=(
+              sonar:sonar
+              "-Dsonar.projectKey=$SONAR_PROJECT_KEY"
+              "-Dsonar.organization=$SONAR_ORG"
+              "-Dsonar.host.url=$SONAR_HOST_URL"
+              "-Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml"
+              "-Dsonar.qualitygate.wait=true"
+            )
+          fi
+          for i in 1 2 3; do
+            if ./mvnw "${mvn_args[@]}"; then exit 0; fi
+            echo "Maven verify failed (attempt ${i}); retrying in $((i * 20))s"
+            sleep $((i * 20))
+          done
+          exit 1

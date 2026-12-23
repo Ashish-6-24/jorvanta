@@ -110,15 +110,24 @@ jobs:
       - name: Sign pushed image digest
         env:
           IMAGE: ${{ steps.meta.outputs.repo }}@${{ steps.build.outputs.digest }}
-        run: cosign sign --yes "$IMAGE"
+        run: cosign sign --yes --new-bundle-format=false "$IMAGE"
 
       - name: Verify pushed image signature
         env:
           IMAGE: ${{ steps.meta.outputs.repo }}@${{ steps.build.outputs.digest }}
         run: |
-          cosign verify "$IMAGE" \
-            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-            --certificate-identity "https://github.com/Ashish-6-24/jorvanta/.github/workflows/docker_push.yml@refs/heads/main"
+          set -euo pipefail
+          for i in 1 2 3; do
+            if cosign verify "$IMAGE" \
+              --new-bundle-format=false \
+              --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+              --certificate-identity "https://github.com/Ashish-6-24/jorvanta/.github/workflows/docker_push.yml@refs/heads/main"; then
+              exit 0
+            fi
+            echo "Signature not visible yet (attempt ${i}); retrying in 5s..."
+            sleep 5
+          done
+          exit 1
 
       - name: Summary
         env:
