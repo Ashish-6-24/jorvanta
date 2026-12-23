@@ -116,7 +116,7 @@ spec:
                 - ALL
       containers:
         - name: backend
-          image: ashish0624/jorvanta-backend:sha-38188d8@sha256:3ff4e9e43ecf17cc41519b7b769d7e6f29ff3c7cc018fbd3f35a7f91fd9083bc # managed by bump.yml (image)
+          image: ashish0624/jorvanta-backend:sha-d3e96be@sha256:65246ee57d1d1df3cef1d8a113fb37654cd3ecbbb08d34d60a690058737b5d55 # managed by bump.yml (image)
           ports:
             - name: http
               containerPort: 8080
