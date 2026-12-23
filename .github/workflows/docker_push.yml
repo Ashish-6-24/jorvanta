@@ -110,7 +110,7 @@ jobs:
       - name: Sign pushed image digest
         env:
           IMAGE: ${{ steps.meta.outputs.repo }}@${{ steps.build.outputs.digest }}
-        run: cosign sign --yes --new-bundle-format=false "$IMAGE"
+        run: cosign sign --yes --use-signing-config=false --new-bundle-format=false "$IMAGE"
 
       - name: Verify pushed image signature
         env:
