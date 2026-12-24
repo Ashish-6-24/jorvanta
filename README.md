@@ -2,7 +2,9 @@
 
 # Jorvanta
 
-**A cloud-native banking web application with an on-cluster Ollama AI assistant, shipped via GitHub Actions DevSecOps and operated on Amazon EKS 1.36 with Terraform, Argo CD GitOps, Argo Rollouts, and LGTM observability.**
+**A full-stack banking app with a private, self-hosted AI assistant—deployed and monitored on AWS Kubernetes using automated security pipelines and GitOps.**
+
+*Tech stack: Spring Boot · MySQL · Ollama · Docker · Terraform · AWS EKS · Argo CD · GitHub Actions · Grafana/Prometheus*
 
 
 [![DevSecOps CI](https://github.com/Ashish-6-24/jorvanta/actions/workflows/devsecops.yml/badge.svg)](https://github.com/Ashish-6-24/jorvanta/actions/workflows/devsecops.yml)
