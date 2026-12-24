@@ -2,7 +2,7 @@
 
 # Jorvanta
 
-**A full-stack banking app with a private, self-hosted AI assistant—deployed and monitored on AWS Kubernetes using automated security pipelines and GitOps.**
+**A full-stack banking app with a private, self-hosted AI assistant deployed and monitored on AWS Kubernetes using automated security pipelines and GitOps.**
 
 *Tech stack: Spring Boot · MySQL · Ollama · Docker · Terraform · AWS EKS · Argo CD · GitHub Actions · Grafana/Prometheus*
 
